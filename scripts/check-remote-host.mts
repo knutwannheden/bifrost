@@ -1,6 +1,7 @@
 /**
  * A cached connection to a machine follows the machine's settings as they
- * change. Run with `npm run check:remote-host`.
+ * change, and only a connect someone asked for may start a stopped machine. A
+ * stub ssh records what each connect would start. Run with `npm run check:remote-host`.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -18,6 +19,17 @@ process.env.HOME = home;
 fs.mkdirSync(path.join(home, '.bifrost'));
 const configFile = path.join(home, '.bifrost', 'config.json');
 const writeMachines = (machines: unknown) => fs.writeFileSync(configFile, JSON.stringify({ machines }));
+fs.writeFileSync(path.join(home, '.bifrost', 'api-port'), '1');
+// The master records whether Coder's proxy would start the workspace, then fails as against a stopped one.
+const bin = path.join(home, 'bin');
+const starts = path.join(home, 'starts');
+fs.mkdirSync(bin);
+fs.writeFileSync(
+  path.join(bin, 'ssh'),
+  `#!/bin/sh\ncase " $* " in *" -M "*) echo "\${CODER_SSH_DISABLE_AUTOSTART:-starts}" >> ${starts};; esac\nexit 255\n`,
+  { mode: 0o755 },
+);
+process.env.PATH = `${bin}:${process.env.PATH}`;
 const { getRemoteHost } = await import('../src/main/remote-host.ts');
 
 try {
@@ -29,6 +41,19 @@ try {
     "a cached connection sees a machine's setting turned on since",
     after === before && after.machine.instance === true,
     JSON.stringify({ same: after === before, machine: after.machine }),
+  );
+
+  const attempts = async (connect: () => Promise<unknown>) => {
+    fs.rmSync(starts, { force: true });
+    await connect().catch(() => {});
+    return fs.existsSync(starts) ? fs.readFileSync(starts, 'utf-8').trim().split('\n') : [];
+  };
+  const asked = await attempts(() => getRemoteHost('perf').connect());
+  const own = await attempts(() => getRemoteHost('perf').connect(false));
+  check(
+    'a connect someone asked for may start a stopped machine, and one Bifrost makes on its own may not',
+    asked.join() === 'starts' && own.join() === 'true',
+    JSON.stringify({ asked, own }),
   );
 } finally {
   fs.rmSync(home, { recursive: true, force: true });

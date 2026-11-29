@@ -50,8 +50,9 @@ export function linkInstances(): void {
     }
     // An adopted session stays with the IDE, which is what joined it.
     const held = getTasks().filter((t) => t.machine === machine.name && !t.adopted);
-    if (held.length > 0) {
-      handOver(machine.name, held).catch((err) =>
+    // Retried at every start and settings save, so it waits for a machine that is running and an instance that is awake.
+    if (held.length > 0 && !peerAsleep(machine.name)) {
+      handOver(machine.name, held, false).catch((err) =>
         console.warn(`[instances] ${machine.name} kept none of ${held.length} tasks: ${(err as Error).message}`),
       );
     }
@@ -87,13 +88,13 @@ const retryingHandover = new Set<string>();
  * Hands tasks to the machine's instance, with their repos at the paths they
  * have there, and forgets them here once it has taken them.
  */
-export function handOver(machine: string, handed: Task[]): Promise<void> {
+export function handOver(machine: string, handed: Task[], mayStart = true): Promise<void> {
   const previous = handingOver.get(machine) ?? Promise.resolve();
   const next = previous
     .catch(() => {})
     .then(() => {
       const still = handed.filter((t) => getTasks().some((held) => held.id === t.id));
-      return still.length > 0 ? handOverNow(machine, still) : undefined;
+      return still.length > 0 ? handOverNow(machine, still, mayStart) : undefined;
     })
     .catch((error: unknown) => {
       if (pendingEpicHandover(machine).length > 0) retryEpicHandover(machine);
@@ -103,9 +104,9 @@ export function handOver(machine: string, handed: Task[]): Promise<void> {
   return next;
 }
 
-async function handOverNow(machine: string, handed: Task[]): Promise<void> {
-  const info = await getRemoteHost(machine).connectReady();
-  await connectPeer(machine);
+async function handOverNow(machine: string, handed: Task[], mayStart: boolean): Promise<void> {
+  const info = await getRemoteHost(machine).connectReady(undefined, mayStart);
+  await connectPeer(machine, mayStart);
   const repos = loadConfig()
     .repos.filter((r) => handed.some((t) => t.repoId === r.id))
     .map((r) => ({ ...r, path: `${info.home}/${remoteClonePath(r)}` }));
@@ -137,7 +138,7 @@ function retryEpicHandover(machine: string): void {
   setTimeout(() => {
     retryingHandover.delete(machine);
     if (!isInstanceMachine(machine)) return;
-    void handOver(machine, pendingEpicHandover(machine)).catch((error: Error) =>
+    void handOver(machine, pendingEpicHandover(machine), false).catch((error: Error) =>
       console.warn(`[instances] ${machine} epic handover: ${error.message}`),
     );
   }, 30_000).unref();
