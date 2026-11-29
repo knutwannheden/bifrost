@@ -31,7 +31,6 @@ import { listEpicTemplates } from './epic-templates';
 import { emit } from './event-sink';
 import { getGitLog } from './git-log-service';
 import { scanRecentRepos } from './history-scanner';
-import { setShownTask } from './idle-sessions';
 import { checkIntegration, installIntegration } from './integration-installer';
 import { lastChangedFile } from './last-changed-file.ts';
 import { createNote, deleteNote, listNotes, updateNote } from './note-store';
@@ -475,7 +474,6 @@ export const calls: Partial<Record<IpcChannel, (...args: any[]) => unknown>> = {
   }),
 
   [IPC.SET_ACTIVE_TASK_ID]: (taskId: string | null) => {
-    setShownTask(taskId);
     if (taskId && isPendingRestore(taskId)) {
       try {
         restoreTaskSession(taskId);

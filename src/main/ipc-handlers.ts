@@ -15,6 +15,7 @@ import { store as storeContext } from './context-store';
 import { noteWindowBlur, noteWindowFocus } from './disk-reclaim-service';
 import { emit } from './event-sink';
 import { openFileInIde, openInIde, remoteHost } from './ide-launcher';
+import { showTask } from './idle-sessions';
 import { linkInstances } from './instance-link';
 import { calls } from './ipc-calls';
 import { peerTasks, routeCall } from './peers';
@@ -36,7 +37,13 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   for (const [channel, call] of Object.entries(calls) as Array<[IpcChannel, (...args: unknown[]) => unknown]>) {
     if (channel === IPC.WRITE_TO_SESSION) ipcMain.on(channel, (_event, ...args) => call(...args));
     else if (channel === IPC.LIST_TASKS) ipcMain.handle(channel, () => [...getTasks(), ...peerTasks()]);
-    else ipcMain.handle(channel, (_event, ...args) => routeCall(channel, args, call));
+    else if (channel === IPC.SET_ACTIVE_TASK_ID) {
+      ipcMain.handle(channel, async (_event, ...args) => {
+        const result = await routeCall(channel, args, call);
+        showTask(args[0] as string | null);
+        return result;
+      });
+    } else ipcMain.handle(channel, (_event, ...args) => routeCall(channel, args, call));
   }
   ipcMain.handle(IPC.SAVE_CONFIG, (_event, config: BifrostConfig) => {
     const current = loadConfig();

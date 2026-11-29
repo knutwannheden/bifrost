@@ -1,7 +1,19 @@
+import { IPC_STREAM } from '../shared/ipc-channels.ts';
 import type { Machine, Task } from '../shared/types.ts';
 import { claudeConfigRelative } from './claude-paths.ts';
 import { loadConfig } from './config.ts';
-import { connectPeer, IDE, peerPort, peerTasks, postToPeer, refreshPeer, registerPeer } from './peers.ts';
+import { emit } from './event-sink.ts';
+import {
+  connectPeer,
+  IDE,
+  peerAsleep,
+  peerPort,
+  peerTasks,
+  postToPeer,
+  refreshPeer,
+  registerPeer,
+  sleepPeer,
+} from './peers.ts';
 import { getRemoteHost, localClaudeValue, remoteClonePath } from './remote-host.ts';
 import { machinesInUse } from './restore-plan.ts';
 import { forgetTasks, getTasks, prepareTaskHandover } from './task-service.ts';
@@ -19,9 +31,9 @@ export function isInstanceMachine(name: string | undefined): boolean {
 export function linkInstances(): void {
   for (const machine of loadConfig().machines ?? []) {
     if (!machine.instance) continue;
-    registerPeer(machine.name, async () => {
+    registerPeer(machine.name, async (mayStart) => {
       const host = getRemoteHost(machine.name);
-      const port = await host.ensureInstance();
+      const port = await host.ensureInstance(mayStart);
       await sendPreferences(port, machine);
       // The machine's view of this instance is its own concern, so a failure there leaves this link up.
       await post(port, '/link-back', { name: IDE, port: (await host.connect()).apiPort }).catch((err) =>
@@ -47,17 +59,24 @@ export function linkInstances(): void {
 }
 
 /**
- * Links to the instance of each machine an open task runs on, for that
- * instance's task list. A machine without an instance is connected for a task
- * whose session is joined.
+ * Links to the instance of each running machine an open task runs on, for that
+ * instance's task list, unless Bifrost stopped it while idle. A machine without
+ * an instance is connected for a task whose session is joined.
  */
 export function connectMachinesInUse(): void {
   for (const name of machinesInUse([...getTasks(), ...peerTasks()])) {
-    if (!isInstanceMachine(name)) continue;
-    connectPeer(name).catch((err) =>
+    if (!isInstanceMachine(name) || peerAsleep(name)) continue;
+    connectPeer(name, false).catch((err) =>
       console.warn(`[instances] ${name} not linked at start: ${(err as Error).message}`),
     );
   }
+}
+
+/** Stops the instance of a machine whose tasks are all idle, so the machine may stop, until a task there is opened. */
+export async function sleepInstance(name: string): Promise<void> {
+  sleepPeer(name);
+  emit(IPC_STREAM.TASKS_CHANGED);
+  await getRemoteHost(name).stopInstance();
 }
 
 /** One handover at a time per machine, since each settings save asks for one. */

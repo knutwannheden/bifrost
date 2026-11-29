@@ -15,6 +15,7 @@ import {
   parseScriptOutput,
   relinks,
   startInstanceScript,
+  stopInstanceScript,
 } from '../src/main/remote-host.ts';
 import { tmuxConf } from '../src/main/tmux-session.ts';
 
@@ -181,6 +182,21 @@ try {
       'a failed install leaves the running instance as it was',
       refused && after.INSTANCE_HASH === packed.hash && after.INSTANCE_PORT === port && (await answers(port)),
       show({ refused, after, port }),
+    );
+  }
+
+  {
+    const consolePid = panePid('console');
+    const loopPid = panePid('instance');
+    run(stopInstanceScript());
+    const after = run(instanceStatusScript());
+    check(
+      'stopping the instance ends it and its respawn loop, leaves the other sessions running, and its status names no port',
+      after.INSTANCE_PORT === undefined &&
+        !(await answers(port)) &&
+        !alive(loopPid) &&
+        panePid('console') === consolePid,
+      show({ after, loopAlive: alive(loopPid), consolePid }),
     );
   }
 } finally {

@@ -50,7 +50,7 @@ const RETRY_MAX_MS = 60_000;
 
 interface Peer {
   name: string;
-  connect: () => Promise<number>;
+  connect: (mayStart: boolean) => Promise<number>;
   /** Set while the event stream is open. */
   port: number | null;
   stream: AbortController | null;
@@ -67,8 +67,11 @@ interface Peer {
 
 const peers = new Map<string, Peer>();
 
-/** connect resolves to a loopback port where that instance's API answers. */
-export function registerPeer(name: string, connect: () => Promise<number>): void {
+/**
+ * connect resolves to a loopback port where that instance's API answers.
+ * mayStart is false when Bifrost links on its own, which a stopped machine refuses.
+ */
+export function registerPeer(name: string, connect: (mayStart: boolean) => Promise<number>): void {
   // Registering again, as after a settings change, keeps a link that is up.
   const known = peers.get(name);
   if (known) {
@@ -101,14 +104,25 @@ export function peerTasks(): Task[] {
 }
 
 /** Subscribes to its events first, then fetches its tasks, so no change falls between the two. */
-export function connectPeer(name: string): Promise<void> {
+export function connectPeer(name: string, mayStart = true): Promise<void> {
   const peer = peers.get(name);
   if (!peer) return Promise.reject(new Error(`No instance named ${name}`));
   if (peer.port !== null) return Promise.resolve();
-  peer.connecting ??= open(peer).finally(() => {
+  peer.connecting ??= open(peer, mayStart).finally(() => {
     peer.connecting = null;
   });
   return peer.connecting;
+}
+
+/** Whether Bifrost stopped the peer's instance while its tasks were idle, so that nothing it does on its own links it again. */
+export function peerAsleep(name: string): boolean {
+  return fs.existsSync(path.join(PEERS_DIR, `${name}.asleep`));
+}
+
+/** Ends the link to a peer whose instance is being stopped, and keeps Bifrost from linking it again on its own. */
+export function sleepPeer(name: string): void {
+  disconnectPeer(name);
+  writeFile(`${name}.asleep`, Date.now());
 }
 
 /** Runs a call where the task or request it names lives. A failure there names the machine. */
@@ -195,8 +209,9 @@ function ownerOf(channel: IpcChannel, args: unknown[]): Peer | undefined {
   return undefined;
 }
 
-async function open(peer: Peer): Promise<void> {
-  const port = await peer.connect();
+async function open(peer: Peer, mayStart: boolean): Promise<void> {
+  const port = await peer.connect(mayStart);
+  fs.rmSync(path.join(PEERS_DIR, `${peer.name}.asleep`), { force: true });
   const stream = new AbortController();
   const res = await fetch(`http://127.0.0.1:${port}/events`, {
     method: 'POST',
@@ -242,7 +257,7 @@ async function read(peer: Peer, body: ReadableStream<Uint8Array>, stream: AbortC
 function reconnect(peer: Peer, delay: number): void {
   peer.retry = setTimeout(() => {
     peer.retry = null;
-    connectPeer(peer.name).catch(() => reconnect(peer, Math.min(delay * 2, RETRY_MAX_MS)));
+    connectPeer(peer.name, false).catch(() => reconnect(peer, Math.min(delay * 2, RETRY_MAX_MS)));
   }, delay);
   peer.retry.unref();
 }

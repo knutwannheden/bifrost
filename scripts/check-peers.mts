@@ -89,12 +89,14 @@ const {
   closePeers,
   connectPeer,
   forwardTaskRoute,
+  peerAsleep,
   peerOf,
   peerTasks,
   postToPeer,
   refreshPeer,
   registerPeer,
   routeCall,
+  sleepPeer,
 } = await import('../src/main/peers.ts');
 const { subscribe } = await import('../src/main/event-sink.ts');
 
@@ -148,7 +150,11 @@ try {
       }
     })
     .catch(() => {});
-  registerPeer('b', async () => Number(portB));
+  const mayStart: boolean[] = [];
+  registerPeer('b', async (start) => {
+    mayStart.push(start);
+    return Number(portB);
+  });
   await postB('/import-tasks', { tasks: [t1], repos: [{ ...repoHere('r', 'r'), path: path.join(homeB, 'r') }] });
 
   {
@@ -362,12 +368,26 @@ try {
   }
 
   {
+    mayStart.length = 0;
     await startB();
     const back = await until(() => peerTasks().find((t) => t.id === 't1')?.unreachable !== true, 30_000);
     check(
-      'a peer that comes back is linked again without anything asking for it',
-      back,
-      show({ listed: peerTasks().find((t) => t.id === 't1') }),
+      'a peer that comes back is linked again without anything asking for it, and without starting its machine',
+      back && mayStart.length > 0 && mayStart.every((start) => !start),
+      show({ listed: peerTasks().find((t) => t.id === 't1'), mayStart }),
+    );
+  }
+
+  {
+    sleepPeer('b');
+    const asleep = peerAsleep('b');
+    await sleep(6_000);
+    const stayed = peerTasks().find((t) => t.id === 't1')?.unreachable === true;
+    await connectPeer('b');
+    check(
+      'a peer put to sleep is not linked again on its own, and linking it when asked wakes it',
+      asleep && stayed && !peerAsleep('b') && peerTasks().find((t) => t.id === 't1')?.unreachable !== true,
+      show({ asleep, stayed }),
     );
   }
 } finally {

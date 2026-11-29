@@ -418,6 +418,18 @@ export function installInstanceScript(hash: string): string {
   ].join('\n');
 }
 
+/** Stops the instance and its respawn loop, and waits for it to give up its port file. */
+export function stopInstanceScript(): string {
+  return [
+    'cd "$HOME" || exit 1',
+    `${TMUX} kill-session -t =instance 2>/dev/null || true`,
+    // A new instance must not race the old one's port file.
+    'i=0',
+    `while [ -f ${INSTANCE_PORT_FILE} ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done`,
+    `rm -f ${INSTANCE_PORT_FILE}`,
+  ].join('\n');
+}
+
 /**
  * (Re)starts the instance in a respawn loop in Bifrost's tmux server, then
  * prints INSTANCE_PORT once its API answers. The loop restarts it after a
@@ -427,11 +439,7 @@ export function startInstanceScript(machine: string): string {
   return [
     'cd "$HOME" || exit 1',
     ...PROBE,
-    `${TMUX} kill-session -t =instance 2>/dev/null || true`,
-    // The instance stopping gives up its port file, and a new one must not race it.
-    'i=0',
-    `while [ -f ${INSTANCE_PORT_FILE} ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done`,
-    `rm -f ${INSTANCE_PORT_FILE}`,
+    stopInstanceScript(),
     // Given as separate arguments, tmux runs it without the login shell, which need not be sh.
     `${TMUX} new-session -d -s instance sh -c ${shQuote(`cd "$HOME/${INSTANCE_DIR}" && while :; do BIFROST_MACHINE=${shQuote(machine)} BIFROST_PLUGIN_DIR="$HOME/${REMOTE_PLUGIN_DIR}" node headless.js; sleep 2; done`)}`,
     'i=0',
@@ -645,8 +653,8 @@ export class RemoteHost {
   }
 
   /** Throws naming what the machine lacks for running a task with the agent given, or else the machine's own. */
-  async connectReady(taskAgent?: AgentKind): Promise<RemoteInfo> {
-    const info = await this.connect();
+  async connectReady(taskAgent?: AgentKind, mayStart = true): Promise<RemoteInfo> {
+    const info = await this.connect(mayStart);
     const name = this.machine.name;
     const agent = taskAgent ?? this.machine.agent ?? loadConfig().agent ?? 'claude';
     const missing = info.agents.includes(agent) ? info.missing : [...info.missing, agent];
@@ -689,15 +697,24 @@ export class RemoteHost {
    * answers a port on this machine's loopback forwarded to its API. The
    * connection stays open from then on, since the forward lives on it.
    */
-  ensureInstance(): Promise<number> {
-    this.ensuring ??= this.bringUpInstance().finally(() => {
+  ensureInstance(mayStart = true): Promise<number> {
+    this.ensuring ??= this.bringUpInstance(mayStart).finally(() => {
       this.ensuring = null;
     });
     return this.ensuring;
   }
 
-  private async bringUpInstance(): Promise<number> {
-    await this.connectReady();
+  /** Stops the machine's instance and lets go of the connection it held open, leaving the sessions there running. */
+  async stopInstance(): Promise<void> {
+    await this.exec(stopInstanceScript(), undefined, false);
+    const forward = this.instanceForward;
+    this.instanceForward = null;
+    if (forward) await this.controlForward('cancel', forward).catch(() => {});
+    this.release(INSTANCE_HOLDER);
+  }
+
+  private async bringUpInstance(mayStart: boolean): Promise<number> {
+    await this.connectReady(undefined, mayStart);
     const packed = await pack(process.cwd());
     const status = parseScriptOutput(await this.exec(instanceStatusScript()));
     let remotePort = Number(status.INSTANCE_PORT) || undefined;

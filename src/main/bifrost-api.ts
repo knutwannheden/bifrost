@@ -27,6 +27,7 @@ import { CONSOLE_SESSION_ID } from './console-service';
 import { getDiff } from './diff-service';
 import { getEpic, reportEpicResult, updateEpic } from './epic-service';
 import { BELL, emit, listening, subscribe } from './event-sink';
+import { idleTasks } from './idle-sessions';
 import { calls } from './ipc-calls';
 import { deleteNote, listNotes } from './note-store';
 import { relayMessage } from './oneshot';
@@ -35,6 +36,8 @@ import {
   disconnectPeer,
   forwardTaskRoute,
   IDE,
+  peerAsleep,
+  peerOf,
   peerPort,
   peerTasks,
   postToPeer,
@@ -331,11 +334,24 @@ const FORWARDED_ROUTES = new Set([
 ]);
 
 async function forwardApiTaskRoute(route: string, body: Record<string, unknown>) {
+  const asleep = asleepRefusal(route, body);
+  if (asleep) return { ok: false, error: asleep };
   const viaIde = VIA_IDE_ROUTES.has(route);
   const here = process.env.BIFROST_MACHINE;
   const forwarded = await forwardTaskRoute(route, viaIde && !here ? { ...body, viaIde: true } : body);
   if (forwarded || !viaIde || !here || body.viaIde === true || !peerPort(IDE)) return forwarded;
   return postToPeer(IDE, route, { ...body, viaIde: true });
+}
+
+/** The routes that bring back a machine's instance that Bifrost stopped while idle. */
+const WAKING_ROUTES = new Set(['/wake-task', '/open-task', '/close-task']);
+
+function asleepRefusal(route: string, body: Record<string, unknown>): string | null {
+  if (WAKING_ROUTES.has(route)) return null;
+  const id = body.taskId ?? body.callerTaskId;
+  const peer = typeof id === 'string' ? peerOf(id) : undefined;
+  if (!peer || !peerAsleep(peer)) return null;
+  return `Bifrost stopped the instance on ${peer}, since its tasks were idle. Call wake_task first to start it again, which starts the machine again if it has stopped.`;
 }
 
 function relatedEpicTasks(taskId: string, taskIds: string[]): Task[] {
@@ -402,6 +418,11 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
   }
 
   switch (req.url) {
+    case '/idle-tasks': {
+      jsonResponse(res, await idleTasks());
+      return;
+    }
+
     case '/call': {
       const { channel, args = [] } = body as { channel?: IpcChannel; args?: unknown[] };
       const call = channel ? calls[channel] : undefined;
