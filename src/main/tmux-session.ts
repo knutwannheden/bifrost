@@ -125,6 +125,40 @@ export function attachArgs(target: { socket: string; session: string }): string[
   return ['-u', ...serverFlags(target.socket), '-C', 'attach-session', '-t', `=${target.session}`];
 }
 
+/**
+ * A script printing BUSY=yes while a command runs under the session's pane.
+ * Claude runs every command, a subagent's or a background one's too, in a
+ * shell that sources its shell snapshot. Another agent's commands are told
+ * from the servers it starts with it by starting more than graceSeconds later.
+ */
+export function busyScript(target: { socket: string; session: string }, agent: AgentKind, graceSeconds = 60): string {
+  const tmux = ['tmux', ...serverFlags(target.socket)].map(shQuote).join(' ');
+  const marker = agent === 'claude' ? 'shell-snapshots' : '';
+  return `pane=$(${tmux} list-panes -t ${shQuote(`=${target.session}:`)} -F '#{pane_pid}' 2>/dev/null | head -n 1)
+[ -n "$pane" ] || { echo BUSY=no; exit 0; }
+ps -A -o pid= -o ppid= -o etime= -o args= | awk -v root="$pane" -v marker=${shQuote(marker)} -v grace=${graceSeconds} '
+function seconds(t,  a, n, days) {
+  days = 0
+  if (index(t, "-")) { split(t, a, "-"); days = a[1]; t = a[2] }
+  n = split(t, a, ":")
+  return days * 86400 + (n == 3 ? a[1] * 3600 + a[2] * 60 + a[3] : a[1] * 60 + a[2])
+}
+{ parent[$1] = $2; age[$1] = seconds($3); line[$1] = $0 }
+END {
+  under[root] = 1
+  do {
+    grew = 0
+    for (pid in parent) if (!(pid in under) && (parent[pid] in under)) { under[pid] = 1; grew = 1 }
+  } while (grew)
+  busy = "no"
+  for (pid in under) {
+    if (pid == root) continue
+    if (marker != "" ? index(line[pid], marker) > 0 : age[pid] < age[root] - grace) busy = "yes"
+  }
+  print "BUSY=" busy
+}'`;
+}
+
 /** Writes Bifrost's tmux configuration and the task's session files under this machine's home. */
 export function writeLocalSession(spec: SessionSpec): void {
   const dir = path.join(spec.home, sessionDir(spec.taskId));

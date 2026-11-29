@@ -16,6 +16,7 @@ import {
   attachSession,
   createRemoteSession,
   detachAllSessions,
+  detachSession,
   getSessionName,
   killSession,
   runningLocalSessions,
@@ -247,16 +248,21 @@ try {
 
   {
     setUp('remote');
+    const mayStart: boolean[] = [];
+    const released: string[] = [];
     // A host whose client is this machine's tmux. Its end is reported as 255, as ssh reports a dropped link.
     const host = {
       machine: { name: 'fake', host: 'fake' },
       hold() {},
-      release() {},
+      release: (holder: string) => released.push(holder),
       connect: async () => ({}),
-      controlCommand: (taskId: string, cols: number, rows: number) => ({
-        command: 'sh',
-        args: ['-c', 'tmux "$@"; exit 255', 'sh', ...controlArgs(path.join(home, '.bifrost'), taskId, cols, rows)],
-      }),
+      controlCommand: (taskId: string, cols: number, rows: number, options: { mayStart: boolean }) => {
+        mayStart.push(options.mayStart);
+        return {
+          command: 'sh',
+          args: ['-c', 'tmux "$@"; exit 255', 'sh', ...controlArgs(path.join(home, '.bifrost'), taskId, cols, rows)],
+        };
+      },
     } as unknown as RemoteHost;
     // Read here under another id than the tmux session's name, as a machine's console is.
     setUp('shared');
@@ -270,9 +276,21 @@ try {
     );
     killSession('shared@fake');
 
+    setUp('parked');
+    createRemoteSession('parked', host, { name: 'parked' });
+    await attachSession('parked', 80, 10);
+    detachSession('parked');
+    check(
+      'a session on another machine that is no longer read lets go of the connection',
+      released.includes('parked') && alive('parked'),
+      show(released),
+    );
+    killSession('parked');
+
     createRemoteSession('remote', host, { name: 'remote' });
     await attachSession('remote', 80, 10);
     await sleep(300);
+    mayStart.length = 0;
     const from = events.length;
     execFileSync('tmux', ['-S', socket, 'detach-client', '-s', 'remote']);
     const redrawn = await until(
@@ -285,6 +303,7 @@ try {
       8000,
     );
     check('a dropped connection reconnects and redraws the tab', redrawn && alive('remote'), show(alive('remote')));
+    check('reconnecting does not start a machine that stopped', show(mayStart) === show([false]), show(mayStart));
     killSession('remote');
   }
 

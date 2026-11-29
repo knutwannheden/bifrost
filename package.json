@@ -71,6 +71,7 @@
     "check:instance-deploy": "node scripts/check-instance-deploy.mts",
     "check:instance-scripts": "node scripts/check-instance-scripts.mts",
     "check:remote-host": "node scripts/check-remote-host.mts",
+    "check:idle-sessions": "node scripts/check-idle-sessions.mts",
     "check:restart-config-dir": "node scripts/check-restart-config-dir.mts",
     "check:restart-find": "node scripts/check-restart-find.mts",
     "check:terminal-launcher": "node scripts/check-terminal-launcher.mts",

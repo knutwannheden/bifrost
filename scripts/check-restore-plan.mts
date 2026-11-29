@@ -3,6 +3,7 @@
  * leaves the rest for their tabs. A session id that cannot resume is dropped,
  * but never one a running session uses. Run with `npm run check:restore-plan`.
  */
+import { IDLE_DISCONNECT_MS } from '../src/main/activity-state.ts';
 import { machinesInUse, planRestore } from '../src/main/restore-plan.ts';
 import type { Task } from '../src/shared/types.ts';
 
@@ -47,7 +48,22 @@ const everyWorktreeThere = () => true;
   );
   check(
     'a task on another machine waits for its tab with its session id, and one whose worktree is gone stays stopped',
-    plan.join.length === 0 && show(plan.defer) === show(['remote']) && plan.dropSessionId.length === 0,
+    plan.join.length === 0 &&
+      show(plan.defer) === show(['remote']) &&
+      plan.dropSessionId.length === 0 &&
+      plan.rejoinIfRunning.length === 0,
+    show(plan),
+  );
+}
+
+{
+  const now = 100 * IDLE_DISCONNECT_MS;
+  const recent = task('recent', { machine: 'perf', lastTurnBoundaryAt: now - IDLE_DISCONNECT_MS + 1 });
+  const quiet = task('quiet', { machine: 'perf', lastTurnBoundaryAt: now - IDLE_DISCONNECT_MS });
+  const plan = planRestore([recent, quiet], new Set(), everyTranscriptStale, everyWorktreeThere, now);
+  check(
+    'a task on another machine with a turn since the idle wait began is joined where its machine is running',
+    show(plan.rejoinIfRunning) === show(['recent']) && show(plan.defer) === show(['recent', 'quiet']),
     show(plan),
   );
 }

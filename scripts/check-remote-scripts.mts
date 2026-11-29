@@ -146,7 +146,9 @@ const attach = (configDir?: string) => {
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, PATH: `${stubs}:${process.env.PATH}` };
   if (configDir) env.CLAUDE_CONFIG_DIR = configDir;
   else delete env.CLAUDE_CONFIG_DIR;
-  const { args } = new RemoteHost({ name: 'machine', host: 'machine' }).controlCommand(taskId, 80, 24);
+  const { args } = new RemoteHost({ name: 'machine', host: 'machine' }).controlCommand(taskId, 80, 24, {
+    mayStart: true,
+  });
   return execFileSync(process.env.SHELL ?? '/bin/sh', ['-c', args[args.length - 1]], {
     cwd: home,
     env,

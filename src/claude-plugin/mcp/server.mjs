@@ -843,7 +843,7 @@ server.registerTool(
   {
     title: 'Send Prompt',
     description:
-      'Inject a prompt into a Bifrost task\'s terminal without waiting for a response. This is raw PTY injection — the recipient sees it as user input with no sender identity. Returns immediately after submitting. Modes: "direct" sends immediately, "queue" (default) waits for current turn to finish, "interrupt" stops current work first, "only-when-idle" fails if busy.',
+      'Inject a prompt into a Bifrost task\'s terminal without waiting for a response. This is raw PTY injection — the recipient sees it as user input with no sender identity. Returns immediately after submitting. Modes: "direct" sends immediately, "queue" (default) waits for current turn to finish, "interrupt" stops current work first, "only-when-idle" fails if busy. A task on another machine whose session Bifrost does not read, such as one idle for a while, is refused, since reaching it can start that machine: call wake_task first if the prompt is worth that.',
     inputSchema: {
       taskId: z.string().optional().describe('Task ID (optional, defaults to calling task)'),
       text: z.string().describe('The prompt text to inject'),
@@ -884,7 +884,7 @@ server.registerTool(
   {
     title: 'Message Task',
     description:
-      "Send a message to another Bifrost task by its task id, on this machine or another. It arrives in the recipient's turn headed with your task's name and id, and with how to reply, which is message_task back to you. A Claude session on the machine its instance runs on gets it as a SendMessage, and any other as a queued prompt. Returns once it is delivered or queued. A task with no session yet is started first.",
+      "Send a message to another Bifrost task by its task id, on this machine or another. It arrives in the recipient's turn headed with your task's name and id, and with how to reply, which is message_task back to you. A Claude session on the machine its instance runs on gets it as a SendMessage, and any other as a queued prompt. Returns once it is delivered or queued. A task with no session yet is started first, except on another machine, since that can start the machine: such a task, idle for a while, is refused until wake_task joins it.",
     inputSchema: {
       taskId: z.string().describe("The recipient's task id, as list_tasks and find_task report it"),
       message: z.string().describe('The message, which arrives verbatim'),

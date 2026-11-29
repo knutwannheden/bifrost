@@ -209,7 +209,7 @@ healthy || failsafe
 healthy || { log "Bifrost is still down"; exit 1; }
 
 while read -r id; do
-  log "wake $id: $(api /wake-task "{\"taskId\":\"$id\"}" | head -c 200)"
+  log "wake $id: $(api /wake-task "{\"taskId\":\"$id\",\"start\":false}" | head -c 200)"
 done < "$LIVE"
 
 if [ -n "$RESTART_CALLER" ]; then

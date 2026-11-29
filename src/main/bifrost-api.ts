@@ -11,7 +11,9 @@ const execFile = promisify(execFileCb);
 import { projectEpic } from '../shared/epic';
 import { IPC_STREAM, type IpcChannel } from '../shared/ipc-channels';
 import {
+  forgetSession,
   forgetTask,
+  hookArrived,
   subagentStarted,
   subagentStopped,
   subagentsRunning,
@@ -63,6 +65,7 @@ import {
 import {
   adoptSessionCore,
   archiveTaskCore,
+  connectRefusal,
   createTaskCore,
   followWorktree,
   getRemoteDiff,
@@ -941,6 +944,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
       if (hookEventName === 'UserPromptSubmit' && hookContext === 'code') {
         const task = hookTask(body);
         if (task) {
+          hookArrived(task.id);
           // A hook can go missing, so each turn starts the count over rather
           // than inheriting one that would hold the task working forever.
           forgetTask(task.id);
@@ -980,6 +984,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
         errorResponse(res, 'No matching task', 404);
         return;
       }
+      hookArrived(task.id);
 
       // PostToolUse / SubagentStart — Claude is actively working, ensure sweep is on
       if (hookEventName === 'PostToolUse' || hookEventName === 'SubagentStart') {
@@ -1012,7 +1017,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
 
       // SessionEnd — session terminated, definitively mark idle
       if (hookEventName === 'SessionEnd') {
-        forgetTask(task.id);
+        forgetSession(task.id);
         markIdle(task.id);
         emit(IPC_STREAM.CLAUDE_ACTIVE, task.id, false);
         jsonResponse(res, { ok: true });
@@ -1176,7 +1181,8 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
           return;
         }
         try {
-          restoreTaskSession(wakeId);
+          // The restart script's wake leaves a machine that stopped meanwhile stopped.
+          restoreTaskSession(wakeId, { mayStart: body.start !== false });
         } catch (err) {
           // The restore drops the task from the pending set before it can fail,
           // so a task left running with neither is unreachable from here on.
@@ -1266,6 +1272,11 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
         errorResponse(res, 'taskId and text are required');
         return;
       }
+      const notConnected = connectRefusal(taskId);
+      if (notConnected) {
+        jsonResponse(res, { ok: false, error: notConnected });
+        return;
+      }
       jsonResponse(res, await messageTask(taskId, fromTaskId, text));
       return;
     }
@@ -1286,6 +1297,11 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
       const validModes = ['direct', 'queue', 'only-when-idle', 'interrupt'];
       if (!validModes.includes(mode)) {
         errorResponse(res, `Invalid mode: ${mode}. Must be one of: ${validModes.join(', ')}`);
+        return;
+      }
+      const notConnected = connectRefusal(targetId);
+      if (notConnected) {
+        jsonResponse(res, { ok: false, error: notConnected });
         return;
       }
       try {

@@ -1,10 +1,13 @@
 import type { Task } from '../shared/types.ts';
+import { IDLE_DISCONNECT_MS } from './activity-state.ts';
 
 export interface RestorePlan {
   /** Tasks whose session still runs in tmux on this machine, joined at once. */
   join: string[];
   /** Tasks started or joined when their tab opens. */
   defer: string[];
+  /** Deferred tasks on other machines with a recent turn, joined at once where their machine is running. */
+  rejoinIfRunning: string[];
   /** Tasks whose session id names a transcript that cannot be resumed. */
   dropSessionId: string[];
 }
@@ -19,12 +22,14 @@ export function planRestore(
   running: Set<string>,
   isStale: (task: Task) => boolean,
   exists: (path: string) => boolean,
+  now: number = Date.now(),
 ): RestorePlan {
-  const plan: RestorePlan = { join: [], defer: [], dropSessionId: [] };
+  const plan: RestorePlan = { join: [], defer: [], rejoinIfRunning: [], dropSessionId: [] };
   for (const task of tasks) {
     // A remote worktree is not on this disk, so whether it still exists is for the attach to find out.
     if (task.machine) {
       plan.defer.push(task.id);
+      if (now - (task.lastTurnBoundaryAt ?? 0) < IDLE_DISCONNECT_MS) plan.rejoinIfRunning.push(task.id);
       continue;
     }
     if (!exists(task.worktreePath)) continue;

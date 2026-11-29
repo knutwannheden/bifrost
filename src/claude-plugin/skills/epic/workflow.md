@@ -27,6 +27,8 @@ Pass a role's requested `agent`, `model`, `effort`, and `machine` to `create_tas
 
 Brief each worker with its role, the epic and work-item IDs, the expected evidence, and how to reach you with `message_task`. Give remote workers a revision or artifact their machine can access. A git bundle over configured SSH can carry a local-only candidate.
 
+Bifrost lets go of an idle worker on another machine so the machine may stop, and `message_task` then refuses it. Call `wake_task` first when the worker still has work to do.
+
 Have the worker save consequential evidence with `report_epic_result` and send a short message so you pick it up. A repeated submission uses the same report ID. If a report arrives before you can record the assignment, tell the worker when it can retry. Check the report against the assigned revision or artifact before closing the item.
 
 For a design question, record the item it affects and the reference under discussion. Decide within the agreed scope, ask an architect for a recommendation, or ask the user. Record the answer, who decided, and the rationale. Keep independent items moving while the affected work waits. Relay any user approval with its exact scope to the worker and follow the session's rules for external actions.

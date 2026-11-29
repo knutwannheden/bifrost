@@ -516,6 +516,16 @@ const RELINK_DELAY_MS = 10_000;
 const IDLE_CLOSE_MS = 60_000;
 const KEEPALIVE = ['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4'];
 
+/**
+ * Coder's ssh proxy starts a stopped workspace before connecting, unless this
+ * says not to. Other hosts ignore it.
+ */
+const NO_AUTOSTART = { CODER_SSH_DISABLE_AUTOSTART: 'true' };
+
+function sshEnv(mayStart: boolean): NodeJS.ProcessEnv {
+  return mayStart ? process.env : { ...process.env, ...NO_AUTOSTART };
+}
+
 /** A directory under Bifrost's own tools/, which exists when Bifrost runs from its checkout. */
 function bifrostTool(name: string): string | undefined {
   // The main process is bundled into .vite/build, two levels below the checkout.
@@ -568,12 +578,15 @@ export class RemoteHost {
   private master: ChildProcess | null = null;
   private info: RemoteInfo | null = null;
   private linking: Promise<RemoteInfo> | null = null;
+  private linkingMayStart = false;
   private readonly holders = new Set<string>();
   /** The forward to the machine's instance, which a new master connection no longer has. */
   private instanceForward: { localPort: number; remotePort: number } | null = null;
   private ensuring: Promise<number> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private relinkTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Commands under way, each holding the connection until it ends. */
+  private runs = 0;
 
   constructor(machine: Machine) {
     this.machine = machine;
@@ -594,12 +607,17 @@ export class RemoteHost {
     taskId: string,
     cols: number,
     rows: number,
-    adopted?: Task['adopted'],
-  ): { command: string; args: string[] } {
+    options: { adopted?: Task['adopted']; mayStart: boolean },
+  ): { command: string; args: string[]; env: NodeJS.ProcessEnv } {
+    const { adopted } = options;
     const remote = adopted
       ? ['tmux', ...attachArgs(adopted)].map(shQuote).join(' ')
       : ['tmux', ...controlArgs(REMOTE_DIR, taskId, cols, rows)].join(' ');
-    return { command: 'ssh', args: [...this.sshOptions(), '-T', '-o', 'BatchMode=yes', this.machine.host, remote] };
+    return {
+      command: 'ssh',
+      args: [...this.sshOptions(), '-T', '-o', 'BatchMode=yes', this.machine.host, remote],
+      env: sshEnv(options.mayStart),
+    };
   }
 
   /** The command that opens a login shell with a terminal in a directory on the machine, with env set. */
@@ -609,10 +627,18 @@ export class RemoteHost {
     return { command: 'ssh', args: [...this.sshOptions(), '-t', '-o', 'BatchMode=yes', this.machine.host, remote] };
   }
 
-  /** The machine, connected and prepared. */
-  connect(): Promise<RemoteInfo> {
+  /**
+   * The machine, connected and prepared. Bifrost connects on its own only to
+   * a machine that is running, so mayStart is for a connect someone asked for.
+   */
+  connect(mayStart = true): Promise<RemoteInfo> {
     if (this.info) return Promise.resolve(this.info);
-    this.linking ??= this.link().finally(() => {
+    if (this.linking) {
+      // A link that may not start the machine fails on a stopped one, which this connect may start.
+      return mayStart && !this.linkingMayStart ? this.linking.catch(() => this.connect(true)) : this.linking;
+    }
+    this.linkingMayStart = mayStart;
+    this.linking = this.link(mayStart).finally(() => {
       this.linking = null;
     });
     return this.linking;
@@ -653,8 +679,8 @@ export class RemoteHost {
   }
 
   /** Runs a script on the machine with `sh -s`, answering its stdout. */
-  async exec(script: string, timeoutMs = EXEC_TIMEOUT_MS): Promise<string> {
-    await this.connect();
+  async exec(script: string, timeoutMs = EXEC_TIMEOUT_MS, mayStart = true): Promise<string> {
+    await this.connect(mayStart);
     return this.run(script, timeoutMs);
   }
 
@@ -709,15 +735,24 @@ export class RemoteHost {
 
   hold(holder: string): void {
     this.holders.add(holder);
+    this.stayOpen();
+  }
+
+  release(holder: string): void {
+    if (this.holders.delete(holder)) this.closeWhenUnused();
+  }
+
+  private stayOpen(): void {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.idleTimer = null;
   }
 
-  release(holder: string): void {
-    if (!this.holders.delete(holder) || this.holders.size > 0) return;
-    if (this.idleTimer) clearTimeout(this.idleTimer);
+  /** Closes the connection a minute after nothing uses it, whatever opened it, so the machine may stop. */
+  private closeWhenUnused(): void {
+    if (this.holders.size > 0 || this.runs > 0) return;
+    this.stayOpen();
     this.idleTimer = setTimeout(() => {
-      if (this.holders.size === 0) this.close();
+      if (this.holders.size === 0 && this.runs === 0) this.close();
     }, IDLE_CLOSE_MS);
   }
 
@@ -740,14 +775,14 @@ export class RemoteHost {
     this.master = null;
   }
 
-  private async link(): Promise<RemoteInfo> {
+  private async link(mayStart: boolean): Promise<RemoteInfo> {
     const apiPort = localApiPort();
     if (!apiPort) throw new Error('The Bifrost API is not running');
     fs.mkdirSync(CONTROL_DIR, { recursive: true, mode: 0o700 });
     if (!(await this.masterAlive())) {
       this.instanceForward = null;
       fs.rmSync(this.controlPath, { force: true });
-      await this.startMaster();
+      await this.startMaster(mayStart);
     }
     const { stdout } = await execFile(
       'ssh',
@@ -781,6 +816,7 @@ export class RemoteHost {
       pluginDir,
       apiPort: forwarded,
     };
+    this.closeWhenUnused();
     return this.info;
   }
 
@@ -793,10 +829,10 @@ export class RemoteHost {
     }
   }
 
-  private startMaster(): Promise<void> {
+  private startMaster(mayStart: boolean): Promise<void> {
     const args = ['-M', '-N', '-S', this.controlPath, '-o', 'ControlPersist=no'];
     args.push('-o', 'BatchMode=yes', ...KEEPALIVE, this.machine.host);
-    const master = spawn('ssh', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const master = spawn('ssh', args, { stdio: ['ignore', 'ignore', 'pipe'], env: sshEnv(mayStart) });
     this.master = master;
     let stderr = '';
     master.stderr?.on('data', (d: Buffer) => {
@@ -839,7 +875,7 @@ export class RemoteHost {
     this.relinkTimer = setTimeout(() => {
       this.relinkTimer = null;
       if (!relinks(this.holders)) return;
-      this.connect().catch((err) => {
+      this.connect(false).catch((err) => {
         console.warn(`[remote] ${this.machine.name}: ${(err as Error).message}`);
         this.scheduleRelink();
       });
@@ -852,9 +888,30 @@ export class RemoteHost {
     remoteCommand = 'sh -s',
     stdin?: NodeJS.ReadableStream,
   ): Promise<string> {
+    return this.holdingOpen(() => this.runNow(script, timeoutMs, remoteCommand, stdin));
+  }
+
+  private async holdingOpen<T>(work: () => Promise<T>): Promise<T> {
+    this.runs++;
+    this.stayOpen();
+    try {
+      return await work();
+    } finally {
+      this.runs--;
+      this.closeWhenUnused();
+    }
+  }
+
+  private runNow(
+    script: string,
+    timeoutMs: number,
+    remoteCommand: string,
+    stdin?: NodeJS.ReadableStream,
+  ): Promise<string> {
     return new Promise((resolve, reject) => {
       const child = spawn('ssh', [...this.sshOptions(), '-o', 'BatchMode=yes', this.machine.host, remoteCommand], {
         stdio: ['pipe', 'pipe', 'pipe'],
+        env: sshEnv(false),
       });
       let stdout = '';
       let stderr = '';
@@ -954,7 +1011,9 @@ export class RemoteHost {
   private async rsyncOverLink(localDir: string, remoteDir: string): Promise<void> {
     const ssh = ['ssh', ...this.sshOptions(), '-o', 'BatchMode=yes'].join(' ');
     const dest = `${this.machine.host}:${remoteDir}`;
-    await execFile('rsync', ['-e', ssh, ...rsyncArgs(localDir, dest)], { timeout: UPLOAD_TIMEOUT_MS });
+    await this.holdingOpen(() =>
+      execFile('rsync', ['-e', ssh, ...rsyncArgs(localDir, dest)], { timeout: UPLOAD_TIMEOUT_MS, env: sshEnv(false) }),
+    );
   }
 
   private sendTar(localDir: string, remoteCommand: string, timeoutMs: number): Promise<string> {

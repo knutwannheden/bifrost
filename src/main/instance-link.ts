@@ -47,15 +47,16 @@ export function linkInstances(): void {
 }
 
 /**
- * Connects to each machine an open task runs on, so the first tab there finds the
- * link up and the setup synced. A machine that is away waits for its first tab.
+ * Links to the instance of each machine an open task runs on, for that
+ * instance's task list. A machine without an instance is connected for a task
+ * whose session is joined.
  */
 export function connectMachinesInUse(): void {
   for (const name of machinesInUse([...getTasks(), ...peerTasks()])) {
-    const connecting = isInstanceMachine(name)
-      ? connectPeer(name)
-      : Promise.resolve().then(() => getRemoteHost(name).connect());
-    connecting.catch((err) => console.warn(`[instances] ${name} not connected at start: ${(err as Error).message}`));
+    if (!isInstanceMachine(name)) continue;
+    connectPeer(name).catch((err) =>
+      console.warn(`[instances] ${name} not linked at start: ${(err as Error).message}`),
+    );
   }
 }
 

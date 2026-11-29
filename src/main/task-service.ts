@@ -50,6 +50,7 @@ import {
   claudeArgs,
   claudeEnv,
   createRemoteSession,
+  detachSession,
   getSessionName,
   hasSession,
   killSession,
@@ -87,6 +88,9 @@ let _claudeCallbacks: { onSummary: (taskId: string, summary: string) => void } |
 
 // Tasks whose sessions are deferred until their tab is activated
 const pendingRestore = new Set<string>();
+
+/** Tasks on other machines let go of while idle, whose tabs may still show the session. */
+const disconnected = new Set<string>();
 
 export function getTasks(): Task[] {
   return tasks;
@@ -815,9 +819,10 @@ async function writeRemoteSession(
   return changes;
 }
 
-function startRemoteSession(task: Task): void {
+function startRemoteSession(task: Task, options: { mayStart?: boolean; redraw?: boolean } = {}): void {
   if (!task.machine) throw new Error(`Task ${task.id} runs on this machine`);
   createRemoteSession(task.id, getRemoteHost(task.machine), {
+    ...options,
     name: task.name,
     // Given up on, the session waits for its tab to be opened again, as after a restart.
     onGiveUp: () => pendingRestore.add(task.id),
@@ -1029,11 +1034,29 @@ export function isPendingRestore(taskId: string): boolean {
   return pendingRestore.has(taskId);
 }
 
-export function restoreTaskSession(taskId: string): void {
+/**
+ * Why a prompt to the task waits for wake_task: no session of it on another
+ * machine is read, and joining one can start that machine.
+ */
+export function connectRefusal(taskId: string): string | null {
+  const task = tasks.find((t) => t.id === taskId);
+  if (!task?.machine || !pendingRestore.has(taskId)) return null;
+  return `Bifrost is not connected to "${task.name}" on ${task.machine}, since it went idle or Bifrost restarted. Call wake_task first to reconnect, which starts the machine again if it has stopped.`;
+}
+
+/** Stops reading an idle session on another machine until it is asked for again, so the machine may stop. */
+export function disconnectSession(taskId: string): void {
+  detachSession(taskId);
+  pendingRestore.add(taskId);
+  disconnected.add(taskId);
+}
+
+/** mayStart is false when Bifrost rejoins the session on its own, which a stopped machine refuses. */
+export function restoreTaskSession(taskId: string, options: { mayStart?: boolean } = {}): void {
   pendingRestore.delete(taskId);
   const task = getTask(taskId);
   if (task.machine) {
-    startRemoteSession(task);
+    startRemoteSession(task, { ...options, redraw: disconnected.delete(taskId) });
     return;
   }
   startLocalSession(task);
@@ -1139,6 +1162,14 @@ export function restoreTasks(): void {
     } catch (err) {
       console.error(`[ipc] Failed to rejoin task ${id}:`, err);
       updateTask(id, { status: 'error' });
+    }
+  }
+  // A machine that stopped refuses the join, and its task waits for its tab again.
+  for (const id of plan.rejoinIfRunning) {
+    try {
+      restoreTaskSession(id, { mayStart: false });
+    } catch (err) {
+      console.error(`[ipc] Failed to rejoin task ${id}:`, err);
     }
   }
 }

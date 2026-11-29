@@ -7,6 +7,7 @@ import { initConsole } from './console-service.ts';
 import { loadPersistedContexts } from './context-store.ts';
 import { initCurator } from './curator-service.ts';
 import { closeDatabase, openDatabase } from './db.ts';
+import { startIdleSessions, stopIdleSessions } from './idle-sessions.ts';
 import { closePeers } from './peers.ts';
 import { closeRemoteHosts } from './remote-host.ts';
 import { detachAllSessions } from './session-manager.ts';
@@ -32,6 +33,7 @@ export async function startInstance(): Promise<number | null> {
   initConsole();
   initApi();
   branchRefresh = setInterval(refreshTaskBranches, BRANCH_REFRESH_MS);
+  startIdleSessions();
   return port;
 }
 
@@ -39,6 +41,7 @@ export async function startInstance(): Promise<number | null> {
 export async function stopInstance(): Promise<void> {
   if (branchRefresh) clearInterval(branchRefresh);
   branchRefresh = null;
+  stopIdleSessions();
   stopAllWatching();
   detachAllSessions();
   closeRemoteHosts();

@@ -484,6 +484,7 @@ function attachTmux(
     onExit?: (code: number | null) => boolean;
     /** Told of the pane's output at most once a minute, and not in the minute after joining or resizing, when the program redraws. */
     onActivity?: () => void;
+    onDetach?: () => void;
   } = {},
 ): void {
   const size = desiredGeometry.get(sessionId) ?? lastKnownGeometry;
@@ -495,7 +496,10 @@ function attachTmux(
       quietUntil = Date.now() + ACTIVITY_INTERVAL_MS;
       control.resize(cols, rows);
     },
-    detach: () => control.detach(),
+    detach: () => {
+      control.detach();
+      options.onDetach?.();
+    },
     kill: () => end(control),
   };
   register(sessionId, stream, size.cols, size.rows);
@@ -643,12 +647,17 @@ export function createRemoteSession(
     tmuxName?: string;
     adopted?: Task['adopted'];
     onActivity?: () => void;
+    /** Whether attaching may start a stopped machine, which Bifrost does only when someone asked for the session. */
+    mayStart?: boolean;
+    /** The window still shows the session from before, so the first replay replaces it. */
+    redraw?: boolean;
   },
 ): void {
   announceIdle(sessionId, sessionId);
   host.hold(sessionId);
+  const mayStart = options.mayStart ?? true;
   // Brings up the link that carries the API to the machine.
-  host.connect().catch((err) => console.warn(`[session] ${host.machine.name}: ${(err as Error).message}`));
+  host.connect(mayStart).catch((err) => console.warn(`[session] ${host.machine.name}: ${(err as Error).message}`));
 
   let attempt = 0;
   let startedAt = 0;
@@ -670,19 +679,23 @@ export function createRemoteSession(
     send(sessionId, `\r\n[Connection to ${host.machine.name} lost, reconnecting…]\r\n`, false);
     const timer = setTimeout(() => {
       pendingReconnects.delete(sessionId);
-      connect(true);
+      connect(true, true);
     }, delay);
     pendingReconnects.set(sessionId, { timer, abandon: () => host.release(sessionId) });
     return true;
   };
 
-  const connect = (redraw: boolean) => {
+  const connect = (redraw: boolean, again: boolean) => {
     startedAt = Date.now();
     attachTmux(
       sessionId,
       ({ cols, rows }) => {
-        const { command, args } = host.controlCommand(options.tmuxName ?? sessionId, cols, rows, options.adopted);
-        return TmuxControl.start(command, args, { cols, rows });
+        // A machine that stopped since the session was joined stays stopped.
+        const { command, args, env } = host.controlCommand(options.tmuxName ?? sessionId, cols, rows, {
+          adopted: options.adopted,
+          mayStart: mayStart && !again,
+        });
+        return TmuxControl.start(command, args, { cols, rows }, env);
       },
       (control) => {
         host.release(sessionId);
@@ -690,10 +703,10 @@ export function createRemoteSession(
         if (options.adopted) control.detach();
         else control.kill();
       },
-      { redraw, onExit: lost, onActivity: options.onActivity },
+      { redraw, onExit: lost, onActivity: options.onActivity, onDetach: () => host.release(sessionId) },
     );
   };
-  connect(false);
+  connect(options.redraw === true, false);
   if (options.name) sessionNames.set(sessionId, options.name);
 }
 
