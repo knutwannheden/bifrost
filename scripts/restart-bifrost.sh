@@ -209,7 +209,9 @@ healthy || failsafe
 healthy || { log "Bifrost is still down"; exit 1; }
 
 while read -r id; do
-  log "wake $id: $(api /wake-task "{\"taskId\":\"$id\",\"start\":false}" | head -c 200)"
+  # Built apart, since bash brace-expands a comma-separated body written inside $( ).
+  body=$(jq -cn --arg id "$id" '{taskId: $id, start: false}')
+  log "wake $id: $(api /wake-task "$body" | head -c 200)"
 done < "$LIVE"
 
 if [ -n "$RESTART_CALLER" ]; then

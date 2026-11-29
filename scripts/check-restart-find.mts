@@ -94,6 +94,41 @@ try {
   const zygoteOnly = runSeeing([`  103 102 ${repo}/node_modules/electron/dist/electron --type=zygote`]);
   check('a Chromium helper process is not taken for Bifrost', zygoteOnly.includes('no Bifrost running'), zygoteOnly);
 
+  {
+    // An API in a process of its own, since the run blocks this one, recording what each wake is sent.
+    const wakes = path.join(root, 'wakes.jsonl');
+    const api = spawn(process.execPath, [
+      '-e',
+      `const fs = require('node:fs');
+      require('node:http').createServer((q, r) => {
+        let body = '';
+        q.on('data', (d) => (body += d));
+        q.on('end', () => {
+          if (q.url === '/wake-task') fs.appendFileSync(${JSON.stringify(wakes)}, body + '\\n');
+          r.end(JSON.stringify({ ok: true, tasks: [{ id: 'task-1', sessionName: 'one', idle: false }] }));
+        });
+      }).listen(0, '127.0.0.1', function () { console.log(this.address().port); });`,
+    ]);
+    standIns.push(api);
+    const port = await new Promise<string>((resolve) => api.stdout?.once('data', (d) => resolve(String(d).trim())));
+    fs.writeFileSync(path.join(home, '.bifrost', 'api-port'), port);
+    const ran = runSeeing([`  ${standIn()} 100 ${repo}/node_modules/electron/dist/electron .`]);
+    fs.rmSync(path.join(home, '.bifrost', 'api-port'));
+    const sent = fs.existsSync(wakes) ? fs.readFileSync(wakes, 'utf-8').trim().split('\n') : [];
+    const parsed = sent.map((line) => {
+      try {
+        return JSON.parse(line);
+      } catch {
+        return null;
+      }
+    });
+    check(
+      'a session in use is woken once with its id, without starting a machine that stopped',
+      parsed.length === 1 && parsed[0]?.taskId === 'task-1' && parsed[0]?.start === false,
+      `${JSON.stringify(sent)}\n${ran}`,
+    );
+  }
+
   const removed = path.join(root, 'removed-worktree');
   fs.mkdirSync(path.join(removed, '.vite'), { recursive: true });
   const orphan = standIn();
