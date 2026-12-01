@@ -114,12 +114,12 @@ export function connectPeer(name: string, mayStart = true): Promise<void> {
   return peer.connecting;
 }
 
-/** Whether Bifrost stopped the peer's instance while its tasks were idle, so that nothing it does on its own links it again. */
+/** Whether Bifrost let go of the peer's instance while its tasks were idle, so that nothing it does on its own links it again. */
 export function peerAsleep(name: string): boolean {
   return fs.existsSync(path.join(PEERS_DIR, `${name}.asleep`));
 }
 
-/** Ends the link to a peer whose instance is being stopped, and keeps Bifrost from linking it again on its own. */
+/** Ends the link to a peer whose tasks are idle, and keeps Bifrost from linking it again on its own. */
 export function sleepPeer(name: string): void {
   disconnectPeer(name);
   writeFile(`${name}.asleep`, Date.now());

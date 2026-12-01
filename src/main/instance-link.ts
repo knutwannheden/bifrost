@@ -61,7 +61,7 @@ export function linkInstances(): void {
 
 /**
  * Links to the instance of each running machine an open task runs on, for that
- * instance's task list, unless Bifrost stopped it while idle. A machine without
+ * instance's task list, unless Bifrost let go of it while idle. A machine without
  * an instance is connected for a task whose session is joined.
  */
 export function connectMachinesInUse(): void {
@@ -73,11 +73,11 @@ export function connectMachinesInUse(): void {
   }
 }
 
-/** Stops the instance of a machine whose tasks are all idle, so the machine may stop, until a task there is opened. */
+/** Unlinks the instance of a machine whose tasks are all idle, so the machine may stop, until a task there is opened. */
 export async function sleepInstance(name: string): Promise<void> {
   sleepPeer(name);
   emit(IPC_STREAM.TASKS_CHANGED);
-  await getRemoteHost(name).stopInstance();
+  await getRemoteHost(name).unlinkInstance();
 }
 
 /** One handover at a time per machine, since each settings save asks for one. */

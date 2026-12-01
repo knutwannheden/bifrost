@@ -343,7 +343,7 @@ async function forwardApiTaskRoute(route: string, body: Record<string, unknown>)
   return postToPeer(IDE, route, { ...body, viaIde: true });
 }
 
-/** The routes that bring back a machine's instance that Bifrost stopped while idle. */
+/** The routes that link again to a machine's instance that Bifrost let go of while idle. */
 const WAKING_ROUTES = new Set(['/wake-task', '/open-task', '/close-task']);
 
 function asleepRefusal(route: string, body: Record<string, unknown>): string | null {
@@ -351,7 +351,7 @@ function asleepRefusal(route: string, body: Record<string, unknown>): string | n
   const id = body.taskId ?? body.callerTaskId;
   const peer = typeof id === 'string' ? peerOf(id) : undefined;
   if (!peer || !peerAsleep(peer)) return null;
-  return `Bifrost stopped the instance on ${peer}, since its tasks were idle. Call wake_task first to start it again, which starts the machine again if it has stopped.`;
+  return `Bifrost let go of the instance on ${peer}, since its tasks were idle. Call wake_task first to link to it again, which starts the machine again if it has stopped.`;
 }
 
 function relatedEpicTasks(taskId: string, taskIds: string[]): Task[] {

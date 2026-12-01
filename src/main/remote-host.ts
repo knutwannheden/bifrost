@@ -704,9 +704,11 @@ export class RemoteHost {
     return this.ensuring;
   }
 
-  /** Stops the machine's instance and lets go of the connection it held open, leaving the sessions there running. */
-  async stopInstance(): Promise<void> {
-    await this.exec(stopInstanceScript(), undefined, false);
+  /**
+   * Lets go of the connection the instance's forward held open, so the machine
+   * may stop. The instance runs on, for the sessions reached there without Bifrost.
+   */
+  async unlinkInstance(): Promise<void> {
     const forward = this.instanceForward;
     this.instanceForward = null;
     if (forward) await this.controlForward('cancel', forward).catch(() => {});

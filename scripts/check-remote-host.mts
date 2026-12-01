@@ -55,6 +55,9 @@ try {
     asked.join() === 'starts' && own.join() === 'true',
     JSON.stringify({ asked, own }),
   );
+
+  const unlinked = await attempts(() => getRemoteHost('perf').unlinkInstance());
+  check("letting go of an idle machine's instance runs nothing there", unlinked.length === 0, JSON.stringify(unlinked));
 } finally {
   fs.rmSync(home, { recursive: true, force: true });
 }
