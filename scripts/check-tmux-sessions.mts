@@ -305,6 +305,25 @@ try {
     check('a dropped connection reconnects and redraws the tab', redrawn && alive('remote'), show(alive('remote')));
     check('reconnecting does not start a machine that stopped', show(mayStart) === show([false]), show(mayStart));
     killSession('remote');
+
+    setUp('gated');
+    let linked = () => {};
+    const gated = {
+      ...host,
+      connect: () => new Promise<void>((resolve) => (linked = resolve)),
+    } as unknown as RemoteHost;
+    createRemoteSession('gated', gated, { name: 'gated' });
+    await sleep(500);
+    const early = alive('gated');
+    linked();
+    await attachSession('gated', 80, 10);
+    const started = await until(() => dataOf('gated').join('').includes('stub-link'));
+    check(
+      'a session on another machine starts only once the connection, which copies the plugin there, is ready',
+      !early && started,
+      show({ early, started }),
+    );
+    killSession('gated');
   }
 
   {

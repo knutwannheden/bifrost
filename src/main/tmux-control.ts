@@ -36,7 +36,8 @@ export class TmuxControl {
    * attached, with scrollback, screen and cursor. onOutput carries on from it.
    */
   readonly screen: Promise<string>;
-  private readonly child: ChildProcessWithoutNullStreams;
+  private child: ChildProcessWithoutNullStreams | null = null;
+  private readonly queued: string[] = [];
   private readonly pending: Pending[] = [];
   private block: { header: string; lines: string[]; ours: boolean } | null = null;
   private rest = Buffer.alloc(0);
@@ -47,16 +48,11 @@ export class TmuxControl {
   private readonly outputListeners: Array<(data: string) => void> = [];
   private readonly exitListeners: Array<(code: number | null, error?: NodeJS.ErrnoException) => void> = [];
   private exited = false;
+  private rejectScreen: (err: Error) => void = () => {};
 
-  private constructor(child: ChildProcessWithoutNullStreams, cols: number, rows: number) {
-    this.child = child;
-    child.stdin.on('error', () => {
-      /* the client has gone, which its exit reports */
-    });
-    child.stdout.on('data', (chunk: Buffer) => this.read(chunk));
-    let rejectScreen: (err: Error) => void = () => {};
+  private constructor(cols: number, rows: number) {
     this.screen = new Promise<string>((resolve, reject) => {
-      rejectScreen = reject;
+      this.rejectScreen = reject;
       const answers: string[][] = [];
       const collect = (lines: string[]) => answers.push(lines);
       // tmux runs a line's commands without reading the pane in between, so the
@@ -84,26 +80,46 @@ export class TmuxControl {
     });
     // An unawaited replay is no error of its own, since the exit is reported.
     this.screen.catch(() => {});
-    const ended = (code: number | null, error?: NodeJS.ErrnoException) => {
-      if (this.exited) return;
-      this.exited = true;
-      rejectScreen(new Error(`tmux exited with ${code} before its screen was read`));
-      for (const p of this.pending.splice(0)) p.done(['tmux exited'], true);
-      for (const listener of this.exitListeners) listener(code, error);
-    };
-    child.on('exit', (code) => ended(code));
-    // A command that cannot be spawned reports an error and no exit.
-    child.on('error', (err) => ended(null, err));
   }
 
-  /** Spawns `command args`, which attach a tmux client in control mode, sized cols by rows. */
+  /**
+   * Spawns `command args`, which attach a tmux client in control mode, sized
+   * cols by rows, once `after` settles.
+   */
   static start(
     command: string,
     args: string[],
     size: { cols: number; rows: number },
     env: NodeJS.ProcessEnv = process.env,
+    after?: Promise<unknown>,
   ): TmuxControl {
-    return new TmuxControl(spawn(command, args, { stdio: 'pipe', env }), size.cols, size.rows);
+    const control = new TmuxControl(size.cols, size.rows);
+    const run = () => {
+      if (!control.exited) control.attach(spawn(command, args, { stdio: 'pipe', env }));
+    };
+    if (after) after.then(run, run);
+    else run();
+    return control;
+  }
+
+  private attach(child: ChildProcessWithoutNullStreams): void {
+    this.child = child;
+    child.stdin.on('error', () => {
+      /* the client has gone, which its exit reports */
+    });
+    child.stdout.on('data', (chunk: Buffer) => this.read(chunk));
+    child.on('exit', (code) => this.ended(code));
+    // A command that cannot be spawned reports an error and no exit.
+    child.on('error', (err) => this.ended(null, err));
+    for (const line of this.queued.splice(0)) child.stdin.write(line);
+  }
+
+  private ended(code: number | null, error?: NodeJS.ErrnoException): void {
+    if (this.exited) return;
+    this.exited = true;
+    this.rejectScreen(new Error(`tmux exited with ${code} before its screen was read`));
+    for (const p of this.pending.splice(0)) p.done(['tmux exited'], true);
+    for (const listener of this.exitListeners) listener(code, error);
   }
 
   /**
@@ -144,7 +160,8 @@ export class TmuxControl {
 
   /** Ends this client. The session runs on. */
   detach(): void {
-    this.child.stdin.end();
+    if (this.child) this.child.stdin.end();
+    else this.ended(0);
   }
 
   /** Ends the session, and with it the program and this client. */
@@ -154,12 +171,13 @@ export class TmuxControl {
 
   /** A line with `;` between commands is answered by one block per command. */
   private send(line: string, answers: Array<(lines: string[], error: boolean) => void>): void {
-    if (this.exited || !this.child.stdin.writable) {
+    if (this.exited || (this.child && !this.child.stdin.writable)) {
       for (const done of answers) done(['tmux is not attached'], true);
       return;
     }
     for (const done of answers) this.pending.push({ done });
-    this.child.stdin.write(`${line}\n`);
+    if (this.child) this.child.stdin.write(`${line}\n`);
+    else this.queued.push(`${line}\n`);
   }
 
   private read(chunk: Buffer): void {

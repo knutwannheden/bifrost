@@ -656,8 +656,6 @@ export function createRemoteSession(
   announceIdle(sessionId, sessionId);
   host.hold(sessionId);
   const mayStart = options.mayStart ?? true;
-  // Brings up the link that carries the API to the machine.
-  host.connect(mayStart).catch((err) => console.warn(`[session] ${host.machine.name}: ${(err as Error).message}`));
 
   let attempt = 0;
   let startedAt = 0;
@@ -687,15 +685,21 @@ export function createRemoteSession(
 
   const connect = (redraw: boolean, again: boolean) => {
     startedAt = Date.now();
+    // A machine that stopped since the session was joined stays stopped.
+    const start = mayStart && !again;
+    // The link carries the API to the machine and copies the plugin there, which
+    // a session the client starts loads once, as it starts.
+    const linked = host
+      .connect(start)
+      .catch((err) => console.warn(`[session] ${host.machine.name}: ${(err as Error).message}`));
     attachTmux(
       sessionId,
       ({ cols, rows }) => {
-        // A machine that stopped since the session was joined stays stopped.
         const { command, args, env } = host.controlCommand(options.tmuxName ?? sessionId, cols, rows, {
           adopted: options.adopted,
-          mayStart: mayStart && !again,
+          mayStart: start,
         });
-        return TmuxControl.start(command, args, { cols, rows }, env);
+        return TmuxControl.start(command, args, { cols, rows }, env, linked);
       },
       (control) => {
         host.release(sessionId);
