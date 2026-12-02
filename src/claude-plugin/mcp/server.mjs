@@ -395,7 +395,7 @@ server.registerTool(
       session: z.string().describe("The tmux session's name, e.g. 'chat'"),
       name: z.string().optional().describe('The task\'s title. Omitted, "<session> on <machine>".'),
       agent: z
-        .enum(['claude', 'codex', 'copilot'])
+        .enum(['claude', 'codex', 'copilot', 'agy'])
         .optional()
         .describe('The coding agent running in the session, when it is one.'),
       directory: z
@@ -442,7 +442,7 @@ const taskTarget = {
       } A task on another machine starts from a fresh worktree. Reserve the worktree option for tasks on this instance. Use message_task across machines.`,
     ),
   agent: z
-    .enum(['claude', 'codex', 'copilot'])
+    .enum(['claude', 'codex', 'copilot', 'agy'])
     .optional()
     .describe(
       "The agent the task runs, defaulting to this session's agent. The task keeps its choice when machine defaults change.",

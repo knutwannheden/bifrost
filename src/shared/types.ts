@@ -55,7 +55,7 @@ export interface Repo {
 }
 
 /** A machine tasks can run on besides this one, reached over SSH. */
-export type AgentKind = 'claude' | 'codex' | 'copilot';
+export type AgentKind = 'claude' | 'codex' | 'copilot' | 'agy';
 
 export interface Machine {
   /** What a prompt calls it, e.g. "gpu-box". */

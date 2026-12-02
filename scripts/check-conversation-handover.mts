@@ -91,6 +91,20 @@ write(
     },
   ),
 );
+write(
+  path.join(home, '.gemini', 'antigravity-cli', 'brain', 'g1', '.system_generated', 'logs', 'transcript_full.jsonl'),
+  lines(
+    {
+      type: 'USER_INPUT',
+      content:
+        '<USER_REQUEST>\nSplit the module.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe time is now.\n</ADDITIONAL_METADATA>',
+    },
+    { type: 'SYSTEM_MESSAGE', content: '<SYSTEM_MESSAGE>Subagents stopped.</SYSTEM_MESSAGE>' },
+    { type: 'PLANNER_RESPONSE', content: '' },
+    { type: 'RUN_COMMAND', content: 'ls' },
+    { type: 'PLANNER_RESPONSE', content: 'Split in two.' },
+  ),
+);
 
 const read = (file: string | undefined) => (file ? fs.readFileSync(file, 'utf-8') : '(none)');
 
@@ -117,9 +131,17 @@ check(
     '## User\n\nRename the flag.\n\n## Codex\n\nRenamed.\n',
 );
 check(
+  "Antigravity's conversation is handed over from its transcript, as the requests typed and the replies",
+  (handOverConversation('t5', 'agy', 'g1'), read(path.join(home, '.bifrost', 'sessions', 't5', 'conversation.md'))) ===
+    '## User\n\nSplit the module.\n\n## Antigravity\n\nSplit in two.\n',
+  JSON.stringify(read(path.join(home, '.bifrost', 'sessions', 't5', 'conversation.md'))),
+);
+check(
   "a Copilot or Codex conversation's last reply is the agent's last message, for send_prompt to return",
-  lastReply('copilot', 'p1') === 'They pass.' && lastReply('codex', 'x1') === 'Renamed.',
-  JSON.stringify([lastReply('copilot', 'p1'), lastReply('codex', 'x1')]),
+  lastReply('copilot', 'p1') === 'They pass.' &&
+    lastReply('codex', 'x1') === 'Renamed.' &&
+    lastReply('agy', 'g1') === 'Split in two.',
+  JSON.stringify([lastReply('copilot', 'p1'), lastReply('codex', 'x1'), lastReply('agy', 'g1')]),
 );
 check(
   'a conversation whose transcript is gone hands nothing over',
@@ -246,23 +268,27 @@ check(
   );
 
   const codex = switchAgent({ agent: 'claude', sessionId: 'c2' }, 'codex', handOver);
+  const agy = switchAgent({ agent: 'claude', sessionId: 'c2' }, 'agy', handOver);
   check(
-    'a task starting under Codex has no session id until Codex reports one',
-    'sessionId' in codex.changes && codex.changes.sessionId === undefined,
-    JSON.stringify(codex),
+    'a task starting under Codex or Antigravity has no session id until the agent reports one',
+    'sessionId' in codex.changes &&
+      codex.changes.sessionId === undefined &&
+      'sessionId' in agy.changes &&
+      agy.changes.sessionId === undefined,
+    JSON.stringify([codex, agy]),
   );
 
   const running = switchAgent({ agent: undefined, sessionId: 'c3' }, 'codex', handOver, true);
   check(
     'a task whose session is still running keeps its agent and conversation until it starts again',
-    Object.keys(running.changes).length === 0 && running.prompt === undefined && asked.length === 2,
+    Object.keys(running.changes).length === 0 && running.prompt === undefined && asked.length === 3,
     JSON.stringify(running),
   );
 
   const same = switchAgent({ agent: 'copilot', sessionId: 'p1' }, 'copilot', handOver);
   check(
     'a task staying with its agent keeps its conversation',
-    Object.keys(same.changes).length === 0 && same.prompt === undefined && asked.length === 2,
+    Object.keys(same.changes).length === 0 && same.prompt === undefined && asked.length === 3,
     JSON.stringify(same),
   );
 }

@@ -8,6 +8,7 @@ const AGENT_CLIS: Record<AgentKind, { purpose: string; url: string }> = {
   claude: { purpose: 'Claude Code CLI', url: 'https://docs.anthropic.com/en/docs/claude-code/overview' },
   copilot: { purpose: 'GitHub Copilot CLI', url: 'https://github.com/github/copilot-cli' },
   codex: { purpose: 'OpenAI Codex CLI', url: 'https://github.com/openai/codex' },
+  agy: { purpose: 'Google Antigravity CLI', url: 'https://antigravity.google/docs' },
 };
 
 /** The programs Bifrost runs here, and which of them sessions of this agent and its own calls need. */

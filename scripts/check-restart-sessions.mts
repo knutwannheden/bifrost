@@ -50,6 +50,19 @@ const screen = (input: string) =>
 }
 
 {
+  // Antigravity's box is a > line between rules, under a conversation that quotes code.
+  const agy = (input: string) => ['  > quoted in a reply', '', rule, `>${input}`, rule, '? for shortcuts'].join('\n');
+  const empty = promptDraft(agy(''));
+  const hint = promptDraft(agy(' Auto mode: edits & safe commands auto-approved (shift+tab to cycle)'));
+  const typed = promptDraft(agy(' fix the build'));
+  check(
+    "a draft at Antigravity's > prompt is its typed text, not the hint it shows unstyled in an empty box",
+    empty === '' && hint === '' && typed === 'fix the build',
+    show({ empty, hint, typed }),
+  );
+}
+
+{
   const task = (id: string) => ({ id, name: id }) as Task;
   const state = (s: Partial<SessionState>): SessionState => ({ live: true, busy: false, draft: '', ...s });
   const plan = planRestart([

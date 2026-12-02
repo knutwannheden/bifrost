@@ -119,6 +119,42 @@ try {
     );
   }
   {
+    // Antigravity names its events its own way, and its payload carries the conversation id camelCased.
+    await post('/import-tasks', { tasks: [{ ...t1, id: 'g', name: 'g', agent: 'agy', sessionId: 'old' }], repos: [] });
+    const agy = (input: Record<string, unknown>, extraEnv: NodeJS.ProcessEnv = {}) =>
+      runHook('agy', { conversationId: 'g1', ...input }, { BIFROST_TASK_ID: 'g', ...extraEnv });
+    const sessionOf = async () => ((await call(IPC.LIST_TASKS)) as Task[]).find((t) => t.id === 'g')?.sessionId;
+    const working = async () => ((await call(IPC.SESSION_STATE, 'g')) as SessionState).busy;
+    fs.writeFileSync(path.join(tmp, 'CLAUDE.md'), 'Run the checks.');
+    const outside = agy(
+      { hookEventName: 'SessionStart', conversationId: 'g0' },
+      { BIFROST_TASK_ID: '', BIFROST_CONTEXT: '' },
+    );
+    const untouched = await sessionOf();
+    const started = agy({ hookEventName: 'SessionStart' });
+    const sessionId = await sessionOf();
+    const prompted = agy({ hookEventName: 'PreInvocation', invocationNum: 0 });
+    const afterPrompt = await working();
+    const stopped = agy({ hookEventName: 'Stop', terminationReason: 'NO_TOOL_CALL' });
+    const afterStop = await working();
+    const injected = (JSON.parse(started).injectSteps ?? [])[0]?.systemMessage?.systemMessage ?? '';
+    check(
+      "Antigravity's hooks report its conversation and start and end the task's turns, and its first is pointed at the repo's CLAUDE.md",
+      sessionId === 'g1' &&
+        afterPrompt === true &&
+        afterStop === false &&
+        prompted.trim() === '{}' &&
+        stopped.trim() === '{}' &&
+        injected.includes(path.join(tmp, 'CLAUDE.md')),
+      show({ sessionId, afterPrompt, afterStop, prompted, stopped, started }),
+    );
+    check(
+      'an Antigravity session Bifrost did not start is answered and left alone',
+      outside.trim() === '{}' && untouched === 'old',
+      show({ outside, untouched }),
+    );
+  }
+  {
     // An answer the user gives in Bifrost arrives well after the request, from a server of its own.
     const late = spawn(process.execPath, [
       '-e',

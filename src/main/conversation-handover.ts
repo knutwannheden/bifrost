@@ -3,10 +3,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AgentKind, Task } from '../shared/types.ts';
+import { picksOwnId } from './agents.ts';
 import { claudeConfigDir, claudeConfigRelative } from './claude-paths.ts';
 import { sessionDir } from './tmux-session.ts';
 
-const NAMES: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex', copilot: 'Copilot' };
+const NAMES: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex', copilot: 'Copilot', agy: 'Antigravity' };
+
+/** Where Antigravity keeps a conversation's transcript, relative to home. */
+const agyTranscript = (sessionId: string) =>
+  `.gemini/antigravity-cli/brain/${sessionId}/.system_generated/logs/transcript_full.jsonl`;
 
 /** About 15k tokens: enough to carry on from, without spending the new session's context on history. */
 const KEEP_CHARS = 60_000;
@@ -36,6 +41,7 @@ export function transcriptFile(agent: AgentKind, sessionId: string): string | un
     const copilotHome = process.env.COPILOT_HOME ?? path.join(home, '.copilot');
     return existing(path.join(copilotHome, 'session-state', sessionId, 'events.jsonl'));
   }
+  if (agent === 'agy') return existing(path.join(home, agyTranscript(sessionId)));
   const days = subdirs(path.join(process.env.CODEX_HOME ?? path.join(home, '.codex'), 'sessions'))
     .flatMap(subdirs)
     .flatMap(subdirs);
@@ -72,6 +78,14 @@ function turnOf(agent: AgentKind, record: Record<string, any>): Turn | null {
   if (agent === 'copilot') {
     if (record.type !== 'user.message' && record.type !== 'assistant.message') return null;
     return { user: record.type === 'user.message', text: texts(record.data?.content) };
+  }
+  if (agent === 'agy') {
+    // A request arrives wrapped with metadata Antigravity adds, such as the time.
+    if (record.type === 'USER_INPUT') {
+      const text = String(record.content ?? '');
+      return { user: true, text: /<USER_REQUEST>\n?([\s\S]*?)\n?<\/USER_REQUEST>/.exec(text)?.[1] ?? text };
+    }
+    return record.type === 'PLANNER_RESPONSE' ? { user: false, text: String(record.content ?? '') } : null;
   }
   const item = record.payload;
   if (record.type !== 'response_item' || item?.type !== 'message') return null;
@@ -196,6 +210,7 @@ export function remoteHandOver(agent: AgentKind, sessionId: string): string {
     claude: `~/${claudeConfigRelative() ?? '.claude'}/projects/*/${sessionId}.jsonl`,
     copilot: `~/.copilot/session-state/${sessionId}/events.jsonl`,
     codex: `~/.codex/sessions/*/*/*/rollout-*-${sessionId}.jsonl`,
+    agy: `~/${agyTranscript(sessionId)}`,
   }[agent];
   return handOverPrompt(agent, `${where}, ${NAMES[agent]}'s own transcript`);
 }
@@ -203,7 +218,7 @@ export function remoteHandOver(agent: AgentKind, sessionId: string): string {
 /**
  * What a task's record becomes as its session starts under agent. A
  * conversation another agent kept moves to the history, and handOver gives the
- * prompt that carries it on. Every agent but Codex starts under an id chosen here.
+ * prompt that carries it on. An agent that does not pick its own id starts under one chosen here.
  * A session still running in tmux is only joined, so its task keeps the agent it has.
  */
 export function switchAgent(
@@ -225,6 +240,6 @@ export function switchAgent(
       changes.sessionId = sessionId = undefined;
     }
   }
-  if (!sessionId && agent !== 'codex') changes.sessionId = randomUUID();
+  if (!sessionId && !picksOwnId(agent)) changes.sessionId = randomUUID();
   return { changes, prompt };
 }

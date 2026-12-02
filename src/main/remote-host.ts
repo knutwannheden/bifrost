@@ -319,7 +319,7 @@ export function prepareScript(opts: { apiPort: number; theme?: string; instance?
     'for c in git tmux node; do command -v "$c" >/dev/null 2>&1 || missing="$missing $c"; done',
     `printf 'MISSING=%s\\n' "\${missing# }"`,
     'agents=',
-    'for a in claude copilot codex; do command -v "$a" >/dev/null 2>&1 && agents="$agents $a"; done',
+    'for a in claude copilot codex agy; do command -v "$a" >/dev/null 2>&1 && agents="$agents $a"; done',
     `printf 'AGENTS=%s\\n' "\${agents# }"`,
     `printf 'RSYNC=%s\\n' "$(command -v rsync >/dev/null 2>&1 && echo yes)"`,
     LOGIN_CHECK,

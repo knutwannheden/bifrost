@@ -29,7 +29,7 @@ delete process.env.CODEX_HOME;
 
 const { writeLocalSession, sessionDir } = await import('../src/main/tmux-session.ts');
 
-for (const agent of ['copilot', 'codex']) {
+for (const agent of ['copilot', 'codex', 'agy']) {
   fs.writeFileSync(path.join(stubs, agent), `#!/bin/sh\nprintf '%s\\0' "$@" > '${record}/${agent}'\n`, { mode: 0o755 });
 }
 
@@ -118,11 +118,66 @@ check(
 }
 
 {
+  const plugin = path.resolve('src/claude-plugin');
+  const gemini = path.join(home, '.gemini');
+  const settings = path.join(gemini, 'antigravity-cli', 'settings.json');
+  fs.mkdirSync(path.dirname(settings), { recursive: true });
+  fs.writeFileSync(settings, show({ trustedWorkspaces: ['/elsewhere'], theme: 'dark' }));
+  const servers = path.join(gemini, 'config', 'mcp_config.json');
+  fs.mkdirSync(path.dirname(servers), { recursive: true });
+  fs.writeFileSync(servers, show({ mcpServers: { other: { command: 'other' } } }));
+  const setUpAgy = (sessionId: string, withPrompt = true) =>
+    writeLocalSession({
+      home,
+      taskId: 't-agent',
+      worktreePath: worktree,
+      agent: 'agy',
+      sessionId,
+      args: ['--flag', 'value with spaces'],
+      env: { BIFROST_PLUGIN_DIR: plugin },
+      ...(withPrompt ? { prompt } : {}),
+    });
+  setUpAgy('');
+  check(
+    'Antigravity, which picks its own id, starts with the prompt as its first message',
+    show(start('agy')) === show(['--flag', 'value with spaces', `--prompt-interactive=${prompt}`]),
+  );
+  setUpAgy(sid, false);
+  check(
+    'an Antigravity session whose id is known but has no conversation starts afresh',
+    show(start('agy')) === show(['--flag', 'value with spaces']),
+  );
+  fs.mkdirSync(path.join(gemini, 'antigravity-cli', 'conversations'), { recursive: true });
+  fs.writeFileSync(path.join(gemini, 'antigravity-cli', 'conversations', `${sid}.db`), '');
+  setUpAgy(sid);
+  check(
+    'an Antigravity session with a conversation resumes it by id without the prompt',
+    show(start('agy')) === show(['--flag', 'value with spaces', '--conversation', sid]),
+  );
+  const installed = path.join(gemini, 'config', 'plugins', 'bifrost');
+  const read = (file: string) => JSON.parse(fs.readFileSync(path.join(installed, file), 'utf-8'));
+  const trusted = JSON.parse(fs.readFileSync(settings, 'utf-8'));
+  const hooks = show(read('hooks.json'));
+  const listed = JSON.parse(fs.readFileSync(servers, 'utf-8')).mcpServers;
+  const server = listed?.bifrost;
+  check(
+    "Antigravity's run.sh trusts the worktree once, installs Bifrost's plugin where Antigravity loads plugins, and lists its MCP server beside the user's",
+    show(trusted) === show({ trustedWorkspaces: ['/elsewhere', worktree], theme: 'dark' }) &&
+      hooks.includes(show(path.join(plugin, 'hooks', 'bifrost-hook.mjs')).slice(1, -1)) &&
+      server?.args?.[0] === path.join(plugin, 'mcp', 'server.mjs') &&
+      listed?.other?.command === 'other' &&
+      fs.realpathSync(path.join(installed, 'skills')) === path.join(plugin, 'skills'),
+    show({ trusted, hooks, listed }),
+  );
+}
+
+{
   const { modelFlags } = await import('../src/main/agents.ts');
   const flags = {
     claude: modelFlags('claude', { model: 'm', effort: 'high' }),
     codex: modelFlags('codex', { model: 'm', effort: 'high' }),
     copilot: modelFlags('copilot', { model: 'm', effort: 'high' }),
+    agy: modelFlags('agy', { model: 'm', effort: 'high' }),
     none: modelFlags('codex', {}),
   };
   check(
@@ -132,6 +187,7 @@ check(
         claude: ['--model', 'm', '--effort', 'high'],
         codex: ['-m', 'm', '-c', 'model_reasoning_effort="high"'],
         copilot: ['--model', 'm', '--reasoning-effort', 'high'],
+        agy: ['--model', 'm', '--effort', 'high'],
         none: [],
       }),
     show(flags),

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { DEFAULT_CONSOLE_PROMPT } from '../shared/default-prompts.ts';
 import { IPC } from '../shared/ipc-channels.ts';
 import type { AgentKind } from '../shared/types.ts';
-import { agentLaunch } from './agents.ts';
+import { agentLaunch, picksOwnId } from './agents.ts';
 import { claudeConfigDir } from './claude-paths.ts';
 import { loadConfig } from './config.ts';
 import { PLUGIN_DEPLOY_DIR } from './integration-installer.ts';
@@ -67,7 +67,7 @@ function spawn(sessionId?: string): void {
     taskId: CONSOLE_SESSION_ID,
     worktreePath: CONSOLE_DIR,
     agent,
-    sessionId: sessionId ?? (agent === 'codex' ? '' : randomUUID()),
+    sessionId: sessionId ?? (picksOwnId(agent) ? '' : randomUUID()),
     args: launch.args,
     env: { BIFROST_CONTEXT: 'console', BIFROST_SESSION_NAME: name, ...machine.env, ...launch.env },
   });

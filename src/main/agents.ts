@@ -45,7 +45,20 @@ const LAUNCHERS: Record<AgentKind, Launcher> = {
     prompted: 'exec codex "$@" -- "$(cat "$d/prompt.sent")"',
     start: 'exec codex "$@"',
   },
+  // Antigravity picks the id itself too. Its setup script installs the plugin and trusts the worktree.
+  agy: {
+    prelude: ['node "$BIFROST_PLUGIN_DIR/agy/setup.mjs"'],
+    transcript: '[ -n "$sid" ] && [ -f "$HOME/.gemini/antigravity-cli/conversations/$sid.db" ]',
+    resume: 'exec agy "$@" --conversation "$sid"',
+    prompted: 'exec agy "$@" --prompt-interactive="$(cat "$d/prompt.sent")"',
+    start: 'exec agy "$@"',
+  },
 };
+
+/** Whether the agent picks its session's id, which Bifrost then learns from its first SessionStart hook. */
+export function picksOwnId(agent: AgentKind): boolean {
+  return agent === 'codex' || agent === 'agy';
+}
 
 /** The end of run.sh: resume the conversation, or start one, sending the prompt once. */
 export function startLines(agent: AgentKind): string[] {
@@ -113,9 +126,10 @@ const MCP_VARS = [
 ];
 
 /**
- * What a Copilot or Codex session starts with besides the environment every
- * session gets. Each is given Bifrost's hooks and MCP server on its command
- * line, so nothing is written into its own config. Copilot also gets the user's skills.
+ * What a Copilot, Codex or Antigravity session starts with besides the
+ * environment every session gets. Copilot and Codex are given Bifrost's hooks
+ * and MCP server on their command line. Antigravity has no such option, so its
+ * run.sh installs them in its config. Copilot also gets the user's skills.
  */
 export function agentLaunch(
   agent: Exclude<AgentKind, 'claude'>,
@@ -124,6 +138,17 @@ export function agentLaunch(
   chosen: { model?: string; effort?: string } = {},
 ): { args: string[]; env: Record<string, string> } {
   const skip = permissionMode === 'skip-permissions';
+  if (agent === 'agy') {
+    return {
+      args: [
+        ...(skip ? ['--dangerously-skip-permissions'] : []),
+        ...(permissionMode === 'auto-mode' ? ['--mode', 'auto'] : []),
+        ...(permissionMode === 'sandbox' ? ['--sandbox'] : []),
+        ...modelFlags(agent, chosen),
+      ],
+      env: { BIFROST_AGENT: agent, BIFROST_PLUGIN_DIR: places.pluginDir },
+    };
+  }
   if (agent === 'copilot') {
     return {
       args: [

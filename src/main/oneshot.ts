@@ -76,6 +76,7 @@ export async function runOneShot<T>(options: OneShotOptions, agent = oneShotAgen
   if (agent === 'off') return null;
   if (agent === 'codex') return runCodex<T>(options);
   if (agent === 'copilot') return runCopilot<T>(options);
+  if (agent === 'agy') return runAgy<T>(options);
   return runClaude<T>(options);
 }
 
@@ -179,6 +180,31 @@ async function runCopilot<T>(options: OneShotOptions): Promise<T | null> {
   const reply = jsonReply<T>(run.stdout, options.schema);
   if (!reply) console.warn(`[${options.label}] copilot gave no JSON matching the schema: ${run.stdout.slice(0, 500)}`);
   return reply;
+}
+
+/**
+ * Antigravity enforces the schema itself. Its -p takes the prompt as an
+ * argument and ignores stdin. It keeps every run as a conversation, which
+ * would crowd its resume list, so the run's conversation is removed after.
+ */
+async function runAgy<T>(options: OneShotOptions): Promise<T | null> {
+  const args = ['--output-format', 'json', '--json-schema', JSON.stringify(options.schema), '--disable-slash-commands'];
+  args.push(...modelFlags('agy', { effort: options.effort }), `--print=${options.prompt}\n\n${options.input}`);
+  const run = await runCli('agy', args, '', options.timeoutMs, options.label);
+  let reply: { conversation_id?: string; structured_output?: T } = {};
+  try {
+    reply = JSON.parse(run.stdout);
+  } catch {
+    return null;
+  }
+  const id = reply.conversation_id;
+  if (id && /^[\w-]+$/.test(id)) {
+    const home = path.join(os.homedir(), '.gemini', 'antigravity-cli');
+    for (const left of [`conversations/${id}.db`, `brain/${id}`, `presence/${id}.lock`]) {
+      fs.rmSync(path.join(home, left), { recursive: true, force: true });
+    }
+  }
+  return reply.structured_output ?? null;
 }
 
 /**

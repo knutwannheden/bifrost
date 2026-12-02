@@ -48,6 +48,7 @@ export const AGENT_OPTIONS: Array<{ label: string; value: AgentKind }> = [
   { label: 'Claude', value: 'claude' },
   { label: 'Codex', value: 'codex' },
   { label: 'Copilot', value: 'copilot' },
+  { label: 'Antigravity', value: 'agy' },
 ];
 
 /** Categories drawn by an editor of their own rather than from buildSettings. */

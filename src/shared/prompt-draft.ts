@@ -1,21 +1,24 @@
 /**
  * The text typed at an agent's prompt, on a screen captured with its escape codes.
- * Claude's and Copilot's input box is the last ❯ line with a rule above it.
+ * Claude's and Copilot's input box is the last ❯ line with a rule above it,
+ * and Antigravity's the last line starting with > that has one. Antigravity
+ * shows its mode's hint in an empty box unstyled, so that hint is left out.
  * Codex's is the last line starting with ›. Each draws a suggestion or
  * placeholder there faint, so faint text is left out.
  */
 export function promptDraft(screen: string): string {
   const lines = screen.split('\n');
   for (let i = lines.length - 1; i > 0; i--) {
-    const at = lines[i].indexOf('❯');
+    const at = unescaped(lines[i]).startsWith('>') ? lines[i].indexOf('>') : lines[i].indexOf('❯');
     if (at < 0 || !lines[i - 1].includes('───')) continue;
     // A draft of several lines continues below, down to the rule that closes the box.
     const close = lines.findIndex((line, j) => j > i && line.includes('───'));
     const rest = close < 0 ? [] : lines.slice(i + 1, close);
-    return [lines[i].slice(at + 1), ...rest]
+    const draft = [lines[i].slice(at + 1), ...rest]
       .map((line) => unfaint(line).trim())
       .join('\n')
       .trim();
+    return /^\S+ mode: .*\(shift\+tab to cycle\)$/.test(draft) ? '' : draft;
   }
   for (let i = lines.length - 1; i >= 0; i--) {
     const text = unescaped(lines[i]);
