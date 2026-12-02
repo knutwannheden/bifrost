@@ -1065,8 +1065,19 @@ export function restoreTaskSession(taskId: string, options: { mayStart?: boolean
   startWatching(taskId, task.worktreePath, _claudeCallbacks, task.sessionId);
 }
 
+/** Reopens under way, which a second call for the same task joins. */
+const reopening = new Map<string, Promise<Task>>();
+
 /** Bring an archived or stopped task back: worktree, session and watcher. */
-export async function reopenTaskCore(taskId: string): Promise<Task> {
+export function reopenTaskCore(taskId: string): Promise<Task> {
+  const running = reopening.get(taskId);
+  if (running) return running;
+  const reopen = reopenTask(taskId).finally(() => reopening.delete(taskId));
+  reopening.set(taskId, reopen);
+  return reopen;
+}
+
+async function reopenTask(taskId: string): Promise<Task> {
   await cleanups.get(taskId);
   const task = getTask(taskId);
 
