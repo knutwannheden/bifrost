@@ -15,9 +15,18 @@ const GLYPHS: Record<AgentKind, string> = {
   agy: 'M2.5 13C4 2.5 12 2.5 13.5 13M5.5 13C6.5 7.5 9.5 7.5 10.5 13',
 };
 
+/** Copilot's and Codex's marks are monochrome, so theirs stay muted. */
+const COLOURS: Record<AgentKind, string> = {
+  claude: 'text-agent-claude',
+  codex: 'text-muted',
+  copilot: 'text-muted',
+  agy: 'text-agent-agy',
+};
+
 export default function AgentIcon({ agent, size = 10 }: { agent: AgentKind; size?: number }) {
   return (
     <svg
+      className={COLOURS[agent]}
       width={size}
       height={size}
       viewBox="0 0 16 16"

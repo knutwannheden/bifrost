@@ -237,11 +237,7 @@ export default function TaskTab({
           >
             {task.epic ? 'E' : 'T'}
           </span>
-          {agent && (
-            <span className="text-muted">
-              <AgentIcon agent={agent} />
-            </span>
-          )}
+          {agent && <AgentIcon agent={agent} />}
         </span>
         {task.epic && <span className="sr-only">Epic</span>}
         <span className="flex flex-col min-w-0 flex-1 overflow-hidden group-hover:mask-r-from-[calc(100%-2rem)] group-hover:mask-r-to-[calc(100%-1.5rem)]">

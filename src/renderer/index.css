@@ -56,6 +56,10 @@
   /* ── Special ────────────────────────────────────────────────── */
   --color-highlight: rgba(241, 250, 140, 0.3); /* Dracula Yellow/30 */
 
+  /* ── Agents, in their products' own colours, in either theme ── */
+  --color-agent-claude: #d97757;
+  --color-agent-agy: #3186ff;
+
   /* ── Diff ─────────────────────────────────────────────────── */
   --color-diff-add: #1a3a2a;
   --color-diff-remove: #3a1a1a;
@@ -122,6 +126,8 @@ html.light {
   --color-warning: var(--color-warning);
   --color-code: var(--color-code);
   --color-highlight: var(--color-highlight);
+  --color-agent-claude: var(--color-agent-claude);
+  --color-agent-agy: var(--color-agent-agy);
   --color-diff-add: var(--color-diff-add);
   --color-diff-remove: var(--color-diff-remove);
   --color-diff-add-word: var(--color-diff-add-word);
