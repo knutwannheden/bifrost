@@ -240,7 +240,7 @@ export default function TaskSidebar() {
                       type="button"
                       aria-expanded={state.expandedEpicIds.has(task.id)}
                       aria-label={`${state.expandedEpicIds.has(task.id) ? 'Collapse' : 'Expand'} ${task.name}`}
-                      className="absolute bottom-0 left-3 z-10 h-4 w-3.5 text-xs leading-none text-muted hover:text-primary transition-colors"
+                      className="absolute top-2 left-1 z-10 h-3 w-2 text-[10px] leading-none text-muted hover:text-primary transition-colors"
                       onClick={() => dispatch({ type: 'TOGGLE_EPIC', taskId: task.id })}
                     >
                       {state.expandedEpicIds.has(task.id) ? '▾' : '▸'}

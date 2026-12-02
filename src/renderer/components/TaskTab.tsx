@@ -5,6 +5,7 @@ import { useApp } from '../context/AppContext';
 import { useKeymap } from '../context/KeymapContext';
 import { requestArchive } from '../utils/archive';
 import { taskReference } from '../utils/task-reference';
+import AgentIcon, { AGENT_NAMES } from './AgentIcon';
 import Highlight from './Highlight';
 import Kbd from './Kbd';
 import PinIcon from './PinIcon';
@@ -183,10 +184,13 @@ export default function TaskTab({
       ? `Branch: ${task.branch}`
       : `Branch: ${task.branch} · Base: ${task.baseBranch}`;
 
+  // A session adopted from tmux runs whatever agent its caller named, if any.
+  const agent = task.agent ?? (task.adopted ? undefined : 'claude');
   const tooltipLines = [
     task.name,
     task.summary,
     branchLine,
+    agent && `Agent: ${AGENT_NAMES[agent]}`,
     task.machine && (task.unreachable ? `${task.machine} is not connected` : `Runs on ${task.machine}`),
   ].filter(Boolean) as string[];
 
@@ -224,13 +228,20 @@ export default function TaskTab({
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
       >
-        <span
-          aria-hidden="true"
-          className={`mt-px grid size-3.5 shrink-0 place-items-center rounded-full text-[8px] font-semibold leading-none ${
-            task.epic ? 'bg-accent text-white' : 'bg-surface-hover text-primary'
-          }`}
-        >
-          {task.epic ? 'E' : 'T'}
+        <span className="mt-0.5 flex w-3.5 shrink-0 flex-col items-center gap-[3px]">
+          <span
+            aria-hidden="true"
+            className={`grid size-3 place-items-center rounded-full text-[7px] font-semibold leading-none ${
+              task.epic ? 'bg-accent text-white' : 'bg-surface-hover text-primary'
+            }`}
+          >
+            {task.epic ? 'E' : 'T'}
+          </span>
+          {agent && (
+            <span className="text-muted">
+              <AgentIcon agent={agent} />
+            </span>
+          )}
         </span>
         {task.epic && <span className="sr-only">Epic</span>}
         <span className="flex flex-col min-w-0 flex-1 overflow-hidden group-hover:mask-r-from-[calc(100%-2rem)] group-hover:mask-r-to-[calc(100%-1.5rem)]">
