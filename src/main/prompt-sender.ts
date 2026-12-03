@@ -336,12 +336,10 @@ export async function messageTask(
   const { machine } = task;
   const exec = machine ? (script: string, ms: number) => getRemoteHost(machine).exec(script, ms) : undefined;
   if (await relayMessage(name, wrapped, exec)) return { ok: true, via: 'message' };
-  // Typed, so a machine whose Claude cannot relay still gets the message.
-  if (machine) {
-    const typed = await sendPrompt(taskId, wrapped, 'queue');
-    return { ok: typed.ok, error: typed.error, via: 'prompt', queued: typed.queued };
-  }
-  return { ok: false, error: `The relay could not deliver to the session "${name}"` };
+  // Typed when the relay finds no session by that name, as when Claude cannot
+  // read the session's entry in its list, or when a machine's Claude cannot relay.
+  const typed = await sendPrompt(taskId, wrapped, 'queue');
+  return { ok: typed.ok, error: typed.error, via: 'prompt', queued: typed.queued };
 }
 
 function senderOf(fromTaskId: string | undefined): string {

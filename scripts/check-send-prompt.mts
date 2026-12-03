@@ -37,10 +37,15 @@ const record = path.join(root, 'record.jsonl');
 const modeFile = path.join(root, 'mode');
 
 // An input box like Claude's: what has been typed after ❯, between two rules. "swallow"
-// ignores Enter, and "suggest" draws a faint suggestion while nothing is typed.
+// ignores Enter, and "suggest" draws a faint suggestion while nothing is typed. Run as
+// the relay, with -p, it finds no session to deliver to.
 fs.writeFileSync(
   path.join(stubs, 'claude'),
   `#!/usr/bin/env node
+if (process.argv.includes('-p')) {
+  console.log(JSON.stringify({ result: 'FAILED: no session by that name' }));
+  process.exit(0);
+}
 const fs = require('fs');
 const { StringDecoder } = require('string_decoder');
 const note = (entry) => fs.appendFileSync(${show(record)}, JSON.stringify({ t: Date.now(), ...entry }) + '\\n');
@@ -212,6 +217,18 @@ try {
         early.typed === 0 &&
         since(from).find((e) => 'submitted' in e)?.submitted === prompt('queued'),
       show({ early, result, submitted: since(from).find((e) => 'submitted' in e) }),
+    );
+  }
+
+  {
+    const from = entries().length;
+    const result = await post('/message-task', { taskId: task.id, text: prompt('unrelayed') });
+    await until(() => since(from).some((e) => 'submitted' in e));
+    const submitted = String(since(from).find((e) => 'submitted' in e)?.submitted ?? '');
+    check(
+      'a message the relay cannot deliver to a Claude session here is typed at its prompt instead',
+      result.ok === true && result.via === 'prompt' && submitted.includes(prompt('unrelayed')),
+      show({ result, submitted: submitted.slice(0, 80) }),
     );
   }
 
