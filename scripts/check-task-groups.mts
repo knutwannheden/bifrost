@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { taskSections } from '../src/renderer/utils/task-groups.ts';
+import { SUBTASKS_SINCE, taskSections } from '../src/renderer/utils/task-groups.ts';
 import type { EpicState, Task } from '../src/shared/types.ts';
 
 const now = Date.now();
@@ -25,7 +25,7 @@ const sections = (tasks: Task[], overrides: Partial<Parameters<typeof taskSectio
   taskSections(tasks, {
     pinnedIds: [],
     collapsedBuckets: [],
-    expandedEpicIds: new Set(),
+    expandedTaskIds: new Set(),
     activeTaskId: null,
     matchedIds: null,
     ...overrides,
@@ -36,7 +36,7 @@ const recentGroup = sections([companion, worker, root]);
 assert.equal(recentGroup[0]?.bucket, 'Last 10 minutes', 'a recent worker moves the entire epic');
 assert.deepEqual(rows(recentGroup), ['epic'], 'an epic starts collapsed');
 assert.deepEqual(
-  rows(sections([companion, worker, root], { expandedEpicIds: new Set([root.id]) })),
+  rows(sections([companion, worker, root], { expandedTaskIds: new Set([root.id]) })),
   ['epic', 'worker', 'companion'],
   'expanding an epic reveals its workers',
 );
@@ -61,7 +61,7 @@ const epicWithAttachment = task('epic', {
 });
 const pinned = sections([epicWithAttachment, inherited], {
   pinnedIds: [inherited.id],
-  expandedEpicIds: new Set([root.id]),
+  expandedTaskIds: new Set([root.id]),
 });
 assert.equal(pinned[0]?.bucket, 'Pinned', 'pinning a member pins the group');
 assert.deepEqual(rows(pinned), ['epic', 'inherited'], 'an attached worker is grouped by the current epic');
@@ -71,6 +71,42 @@ assert.deepEqual(rows(archived), ['worker'], 'the archived parent leaves its liv
 assert.equal(archived[0]?.rows[0]?.child, false, 'the worker returns to its own row');
 
 const ordinary = sections([{ ...root, epic: undefined }, worker]);
-assert.deepEqual(rows(ordinary), ['worker', 'epic'], 'an ordinary creator and its child remain separate tasks');
+assert.deepEqual(
+  rows(ordinary),
+  ['worker', 'epic'],
+  'a task from before subtasks stays apart from a creator not an epic',
+);
+
+const lead = task('lead', { createdAt: SUBTASKS_SINCE + 1 });
+const step = task('step', { createdAt: SUBTASKS_SINCE + 2, createdByTaskId: lead.id });
+const deeper = task('deeper', { createdAt: SUBTASKS_SINCE + 3, createdByTaskId: step.id, lastTurnBoundaryAt: now });
+const chain = [deeper, lead, step];
+assert.deepEqual(rows(sections(chain)), ['lead'], 'a task starts with its subtasks folded');
+assert.deepEqual(
+  rows(sections(chain, { expandedTaskIds: new Set([lead.id]) })),
+  ['lead', 'step'],
+  'expanding a task shows its subtasks, each folded in turn',
+);
+const unfolded = sections(chain, { expandedTaskIds: new Set([lead.id, step.id]) });
+assert.deepEqual(
+  unfolded.flatMap(({ rows }) => rows.map((row) => [row.task.id, row.depth])),
+  [
+    ['lead', 0],
+    ['step', 1],
+    ['deeper', 2],
+  ],
+  'a chain of subtasks nests one level per step',
+);
+assert.equal(unfolded[0]?.bucket, 'Last 10 minutes', 'a recent subtask anywhere in the chain moves it');
+assert.deepEqual(
+  rows(sections(chain, { activeTaskId: deeper.id })),
+  ['lead', 'step', 'deeper'],
+  'the open subtask shows with the tasks above it',
+);
+assert.deepEqual(
+  rows(sections(chain, { matchedIds: new Set([deeper.id]) })),
+  ['lead', 'step', 'deeper'],
+  'a matching subtask shows with the tasks above it',
+);
 
 console.log('Epic task groups passed');

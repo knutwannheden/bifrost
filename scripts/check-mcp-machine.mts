@@ -167,6 +167,38 @@ try {
       codex.close();
     }
 
+    const port = (api.address() as AddressInfo).port;
+    const owner = serve('', { 'api-port': port }, { BIFROST_TASK_ID: 'owner' });
+    const lobby = serve('', { 'api-port': port }, { BIFROST_CONTEXT: 'console' });
+    try {
+      await Promise.all([owner.ready, lobby.ready]);
+      type Schema = { properties: Record<string, unknown>; required?: string[] };
+      const schema = async (s: typeof owner) => {
+        const { tools } = (await s.request('tools/list', {})) as {
+          tools: Array<{ name: string; inputSchema: Schema }>;
+        };
+        return tools.find((t) => t.name === 'create_task')?.inputSchema;
+      };
+      const [own, theConsole] = await Promise.all([schema(owner), schema(lobby)]);
+      await owner.request('tools/call', {
+        name: 'create_task',
+        arguments: { repo: '/r', prompt: 'x', subtask: false },
+      });
+      const sent = lastBody();
+      check(
+        "a task's session says whether a new task is a step of its own work, and the console, which is no task, is not asked",
+        !!own?.required?.includes('subtask') &&
+          !!theConsole &&
+          !('subtask' in theConsole.properties) &&
+          sent?.subtask === false &&
+          sent?.createdByTaskId === 'owner',
+        JSON.stringify({ required: own?.required, console: Object.keys(theConsole?.properties ?? {}), sent }),
+      );
+    } finally {
+      owner.close();
+      lobby.close();
+    }
+
     const epic = serve('', { 'api-port': (api.address() as AddressInfo).port }, { BIFROST_TASK_ID: 'epic-root' });
     try {
       await epic.ready;
@@ -225,9 +257,9 @@ try {
         JSON.stringify({ templates, chosen, inline, presetResult, ambiguous, unnamed }),
       );
 
-      const queued = await call('create_task', { prompt: 'Do work', name: 'queued' });
+      const queued = await call('create_task', { prompt: 'Do work', name: 'queued', subtask: true });
       const queuedBody = lastBody();
-      const confirmed = await call('create_task', { prompt: 'Do work', wait: true });
+      const confirmed = await call('create_task', { prompt: 'Do work', wait: true, subtask: true });
       check(
         'create_task waits for an actual task id only when requested',
         queuedBody?.async === true &&

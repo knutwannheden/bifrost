@@ -20,7 +20,7 @@ const sourceImports = registerHooks({
 
 const { closeDatabase, getDb, openDatabase } = await import('../src/main/db.ts');
 const { getEpic, markEpicCheckedIn, reportEpicResult, updateEpic } = await import('../src/main/epic-service.ts');
-const { forgetTasks, getTasks, importTasks, prepareTaskHandover, updateTask } = await import(
+const { forgetTasks, getTasks, importTasks, prepareTaskHandover, recordedParent, updateTask } = await import(
   '../src/main/task-service.ts'
 );
 const { loadTasks } = await import('../src/main/task-store.ts');
@@ -71,6 +71,12 @@ try {
   );
   assert.equal(getTasks().find(({ id }) => id === 'existing')?.createdByTaskId, 'old-coordinator');
   console.log('ok — direct and attached membership preserve who created each task');
+
+  const parents = [true, false, undefined].flatMap((subtask) =>
+    ['existing', 'epic'].map((creator) => recordedParent(creator, subtask)),
+  );
+  assert.deepEqual(parents, ['existing', 'epic', undefined, undefined, undefined, 'epic']);
+  console.log('ok — a creator is recorded as parent when it says so, or as an epic whose plugin does not ask');
 
   const item = { kind: 'item', id: 'perf', title: 'Measure search', status: 'open' };
   const added = change({ ...item, taskId: 'measure' });

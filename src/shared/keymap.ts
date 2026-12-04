@@ -42,7 +42,7 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   'nav.filterTasks': { id: 'nav.filterTasks', label: 'Filter tasks', category: 'navigation' },
   'nav.toggleEpic': {
     id: 'nav.toggleEpic',
-    label: 'Expand or collapse epic',
+    label: 'Expand or collapse subtasks',
     category: 'navigation',
     requiresTask: true,
   },

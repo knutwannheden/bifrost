@@ -47,6 +47,8 @@ To add a new IPC channel: add the channel string to `IPC` or `IPC_STREAM`, add t
 
 `src/renderer/context/AppContext.tsx` uses React Context + `useReducer`. All UI state flows through `AppState` / `AppAction` types. Components dispatch actions; the reducer handles overlay mutual exclusion (only one overlay open at a time).
 
+A task's session passes `create_task` a required `subtask`: whether the new task is a step in its own work. A subtask records its creator in `createdByTaskId`, and the task list nests it under that task, with each task's subtasks folded until it is expanded (`task-groups.ts`). Unrelated work, and anything the console creates, stays top-level. Before the flag existed every created task recorded its creator, so the list nests a task created before `SUBTASKS_SINCE` only under an epic.
+
 ### Key Services (Main Process)
 
 | Module | Purpose |

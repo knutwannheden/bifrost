@@ -18,6 +18,11 @@ const DEFAULT_WIDTH = 240;
 // one line per group rather than one line per task.
 const DEFAULT_COLLAPSED = ['This week', 'Last week', 'This month', 'Older'];
 
+/** A subtask's indent by depth, held at three steps so a long chain keeps its titles readable. */
+const INDENTS = ['', 'pl-5', 'pl-10', 'pl-15'];
+/** The fold arrow sits in the row's left padding, past the indent and the activity bar. */
+const ARROW_OFFSETS = ['left-1', 'left-6', 'left-11', 'left-16'];
+
 export default function TaskSidebar() {
   const { state, dispatch } = useApp();
   const [prs, setPrs] = useState<Record<string, TaskPr>>({});
@@ -78,11 +83,12 @@ export default function TaskSidebar() {
   const sections = taskSections(openTasks, {
     pinnedIds,
     collapsedBuckets: collapsed,
-    expandedEpicIds: state.expandedEpicIds,
+    expandedTaskIds: state.expandedTaskIds,
     activeTaskId: state.activeTaskId,
     matchedIds,
   });
   const visibleTaskIds = sections.flatMap(({ rows }) => rows.map(({ task }) => task.id));
+  const epicIds = new Set(openTasks.filter((task) => task.epic).map((task) => task.id));
   useFlipList(
     listRef,
     sections.map(({ bucket, rows }) => `${bucket}:${rows.map(({ task }) => task.id).join(',')}`).join('|'),
@@ -233,17 +239,17 @@ export default function TaskSidebar() {
                   <span className="ml-auto text-muted">{count}</span>
                 </button>
               )}
-              {rows.map(({ task, rootId, child, foldable, pinIds }) => (
-                <div key={task.id} data-flip-key={task.id} className={child ? 'pl-5' : 'relative'}>
+              {rows.map(({ task, rootId, depth, foldable, pinIds }) => (
+                <div key={task.id} data-flip-key={task.id} className={`relative ${INDENTS[Math.min(depth, 3)]}`}>
                   {foldable && (
                     <button
                       type="button"
-                      aria-expanded={state.expandedEpicIds.has(task.id)}
-                      aria-label={`${state.expandedEpicIds.has(task.id) ? 'Collapse' : 'Expand'} ${task.name}`}
-                      className="absolute top-2 left-1 z-10 h-3 w-2 text-[10px] leading-none text-muted hover:text-primary transition-colors"
-                      onClick={() => dispatch({ type: 'TOGGLE_EPIC', taskId: task.id })}
+                      aria-expanded={state.expandedTaskIds.has(task.id)}
+                      aria-label={`${state.expandedTaskIds.has(task.id) ? 'Collapse' : 'Expand'} ${task.name}`}
+                      className={`absolute top-2 z-10 h-3 w-2 text-[10px] leading-none text-muted hover:text-primary transition-colors ${ARROW_OFFSETS[Math.min(depth, 3)]}`}
+                      onClick={() => dispatch({ type: 'TOGGLE_SUBTASKS', taskId: task.id })}
                     >
-                      {state.expandedEpicIds.has(task.id) ? '▾' : '▸'}
+                      {state.expandedTaskIds.has(task.id) ? '▾' : '▸'}
                     </button>
                   )}
                   <TaskTab
@@ -269,7 +275,7 @@ export default function TaskSidebar() {
                     }}
                     isPinned={pinIds.length > 0}
                     onTogglePin={() => togglePin(rootId, pinIds)}
-                    epicGroup={child || !!task.epic}
+                    epicGroup={epicIds.has(rootId)}
                     onRegenerateTitle={async () => {
                       try {
                         const result = await window.bifrost.regenerateTaskTitle(task.id);

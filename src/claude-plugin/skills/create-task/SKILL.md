@@ -54,6 +54,7 @@ Call the `create_task` MCP tool with these parameters:
 - `prompt`: the drafted prompt from step 3
 - `repo`: the repo from step 2 — name, slug or absolute path (omit if same repo as current task)
 - `worktree`: the existing worktree from step 2, when the work is already set up in one (omit otherwise)
+- `subtask`: whether this task is a step in your own work, asked from inside a task. Pass true for something your task needs done before it can go on, or a part of it you split off. It is then listed under your task and can ask you questions. Pass false for unrelated work you came across, which becomes a top-level task of its own. Ask whether the new task serves the string you are pulling or starts a new one.
 
 **IMPORTANT**: The parameter is called `prompt`, NOT `text`. Do NOT use `text` — that is a different tool's parameter.
 

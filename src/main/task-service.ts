@@ -414,6 +414,18 @@ async function createMultiRepoTask(
 }
 
 /**
+ * The creator a new task is recorded under, and so listed beneath: one that
+ * called it a step of its own work. A session on a plugin that does not ask
+ * sends no answer, and an epic among them still gets its workers.
+ */
+export function recordedParent(creatorId: string | undefined, subtask: boolean | undefined): string | undefined {
+  if (!creatorId) return undefined;
+  if (subtask !== undefined) return subtask ? creatorId : undefined;
+  const creator = [...tasks, ...peerTasks()].find((task) => task.id === creatorId);
+  return creator?.epic ? creatorId : undefined;
+}
+
+/**
  * Tells a new task how to reach whoever asked for it, which it otherwise has
  * no way to learn, and names the task's own id alongside so the two are not
  * confused. Composed here so it reaches the session's first prompt

@@ -275,7 +275,7 @@ export function useKeymapEngine(state: AppState, dispatch: React.Dispatch<AppAct
         }
 
         case 'nav.toggleEpic':
-          if (s.activeTaskId) dispatch({ type: 'TOGGLE_EPIC', taskId: s.activeTaskId });
+          if (s.activeTaskId) dispatch({ type: 'TOGGLE_SUBTASKS', taskId: s.activeTaskId });
           break;
 
         case 'nav.filterTasks': {

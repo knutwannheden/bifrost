@@ -468,12 +468,34 @@ server.registerTool(
         .boolean()
         .optional()
         .describe('Wait for creation and return the task ID. The default returns while creation is in progress.'),
+      // The console is no task, so what it creates is always top-level.
+      ...(TASK_ID
+        ? {
+            subtask: z
+              .boolean()
+              .describe(
+                'Whether the new task is a step in your own work: something your task needs done, or a part you split off. If so, it is listed under your task and can ask you questions. If it is unrelated work you came across, pass false, and it becomes a top-level task of its own. Decide each time: neither answer is the default.',
+              ),
+          }
+        : {}),
     },
   },
   createTask,
 );
 
-async function createTask({ name, repo, worktree, machine: asked, prompt, agent, model, effort, wait = false, epic }) {
+async function createTask({
+  name,
+  repo,
+  worktree,
+  machine: asked,
+  prompt,
+  agent,
+  model,
+  effort,
+  wait = false,
+  epic,
+  subtask,
+}) {
   // A session names its own host when the IDE serves its API.
   const machine = asked === 'local' ? MACHINE || undefined : asked;
   let repoId;
@@ -512,6 +534,7 @@ async function createTask({ name, repo, worktree, machine: asked, prompt, agent,
       launch: { agent: agent ?? AGENT, model, effort },
       async: !wait,
       epic,
+      subtask,
     },
     wait ? { timeout: 0 } : undefined,
   );

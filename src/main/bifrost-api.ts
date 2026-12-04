@@ -78,6 +78,7 @@ import {
   isPendingRestore,
   isRemoteWorktreeDirty,
   markTurnBoundary,
+  recordedParent,
   reopenTaskCore,
   resolveTaskTarget,
   restoreTaskSession,
@@ -719,6 +720,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
         machine: asked,
         launch,
         epic,
+        subtask,
       } = body as {
         repoId?: string;
         repoPath?: string;
@@ -732,6 +734,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
         machine?: string;
         launch?: Task['launch'];
         epic?: CreateTaskParams['epic'];
+        subtask?: boolean;
       };
       if (!repoId && !repoPath && !worktreePath) {
         errorResponse(res, 'either repoId, repoPath or worktreePath is required');
@@ -752,7 +755,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
         branch,
         branchName,
         prompt,
-        createdByTaskId,
+        createdByTaskId: recordedParent(createdByTaskId, subtask),
         machine,
         launch,
         epic,
@@ -777,7 +780,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
           created.catch((e: Error) => {
             emit(IPC_STREAM.TOAST, `Task creation failed: ${e.message}`, 5000);
             reportCreateFailure(
-              params,
+              { ...params, createdByTaskId },
               body.callerContext === 'console',
               String(repoPath ?? worktreePath ?? repoId),
               e.message,
@@ -813,7 +816,12 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
             const msg = (e as Error).message;
             console.error('[api] async create-task failed:', msg);
             emit(IPC_STREAM.TOAST, `Task creation failed: ${msg}`, 5000);
-            reportCreateFailure(params, body.callerContext === 'console', target.repo.name, msg);
+            reportCreateFailure(
+              { ...params, createdByTaskId },
+              body.callerContext === 'console',
+              target.repo.name,
+              msg,
+            );
           });
       } else {
         try {
