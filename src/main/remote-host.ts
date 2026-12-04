@@ -640,6 +640,8 @@ export class RemoteHost {
    * a machine that is running, so mayStart is for a connect someone asked for.
    */
   connect(mayStart = true): Promise<RemoteInfo> {
+    // A master can end unseen, such as one a previous run of Bifrost started, and its socket goes with it.
+    if (this.info && !fs.existsSync(this.controlPath)) this.info = null;
     if (this.info) return Promise.resolve(this.info);
     if (this.linking) {
       // A link that may not start the machine fails on a stopped one, which this connect may start.

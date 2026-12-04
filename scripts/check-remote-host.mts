@@ -58,6 +58,15 @@ try {
 
   const unlinked = await attempts(() => getRemoteHost('perf').unlinkInstance());
   check("letting go of an idle machine's instance runs nothing there", unlinked.length === 0, JSON.stringify(unlinked));
+
+  const host = getRemoteHost('perf');
+  Object.assign(host, { info: { home: '/home/perf', missing: [], agents: ['claude'], loggedIn: true, apiPort: 1 } });
+  const relinked = await attempts(() => host.connect());
+  check(
+    'a connection whose master is gone connects again rather than answering from the cache',
+    relinked.join() === 'starts',
+    JSON.stringify(relinked),
+  );
 } finally {
   fs.rmSync(home, { recursive: true, force: true });
 }
