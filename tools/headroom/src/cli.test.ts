@@ -291,7 +291,7 @@ describe('cli', () => {
     expect(out).toMatch(/granted #2/);
   }, 10_000);
 
-  test('run holds the claim for the command and releases it on exit, passing the exit code through', () => {
+  test('run holds the claim for the command and releases it on exit, passing the exit code through and adding nothing to its output', () => {
     const r = run([
       'run',
       'cpu',
@@ -305,7 +305,7 @@ describe('cli', () => {
       '-c',
       'echo working; exit 7',
     ]);
-    expect(r.out).toContain('working');
+    expect(r.out).toBe('working\n');
     expect(r.code).toBe(7);
     expect(run(['status']).out).toMatch(/^nothing claimed/);
   });

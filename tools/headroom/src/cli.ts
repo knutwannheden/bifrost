@@ -115,7 +115,6 @@ async function waitFor(board: Board, id: number, timeoutMs: number, force = fals
 async function holdWhile(board: Board, id: number, cmd: string[], graceMs: number | null): Promise<number> {
   const marker = join(dirname(dbFile()), `yield-${id}`);
   rmSync(marker, { force: true });
-  console.error(`headroom: holding #${id} for: ${cmd.join(' ')}`);
   // While held here, the claim lives and dies with this wrapper rather than
   // the session, so a killed hold frees the resource on the next look.
   const owner = board.get(id)?.pid ?? sessionPid();
@@ -240,10 +239,7 @@ async function runUnderClaim(
   try {
     return await holdWhile(board, claim.id, cmd, graceMs);
   } finally {
-    aside(`releasing #${claim.id}`, () => {
-      board.release(claim.id);
-      console.error(`headroom: released #${claim.id}`);
-    });
+    aside(`releasing #${claim.id}`, () => board.release(claim.id));
   }
 }
 
