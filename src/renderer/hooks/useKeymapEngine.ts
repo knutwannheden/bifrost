@@ -278,6 +278,15 @@ export function useKeymapEngine(state: AppState, dispatch: React.Dispatch<AppAct
           if (s.activeTaskId) dispatch({ type: 'TOGGLE_SUBTASKS', taskId: s.activeTaskId });
           break;
 
+        case 'nav.toggleClosedTasks': {
+          if (s.config) {
+            const updated = { ...s.config, hideClosedTasks: !s.config.hideClosedTasks };
+            dispatch({ type: 'SET_CONFIG', config: updated });
+            window.bifrost.saveConfig(updated);
+          }
+          break;
+        }
+
         case 'nav.filterTasks': {
           if (s.config?.sidebarHidden) {
             const updated = { ...s.config, sidebarHidden: false };

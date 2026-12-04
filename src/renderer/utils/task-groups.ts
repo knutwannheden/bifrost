@@ -24,12 +24,14 @@ export function taskSections(
     expandedTaskIds,
     activeTaskId,
     matchedIds,
+    hideClosed,
   }: {
     pinnedIds: readonly string[];
     collapsedBuckets: readonly string[];
     expandedTaskIds: ReadonlySet<string>;
     activeTaskId: string | null;
     matchedIds: ReadonlySet<string> | null;
+    hideClosed: boolean;
   },
 ) {
   const recency = (task: Task) => task.lastTurnBoundaryAt ?? task.createdAt;
@@ -55,9 +57,28 @@ export function taskSections(
     for (let up = parents.get(id); up && !out.includes(up.id); up = parents.get(up.id)) out.push(up.id);
     return out;
   };
+  // A closed task stays while a subtask below it is listed, so that subtask keeps its place.
+  // A filter looks through closed tasks too.
+  const hidden = new Map<string, boolean>();
+  const isHidden = (task: Task): boolean => {
+    let known = hidden.get(task.id);
+    if (known === undefined) {
+      // Settled as shown first, so a loop in the creator records ends.
+      hidden.set(task.id, false);
+      known =
+        hideClosed &&
+        !matchedIds &&
+        task.status === 'stopped' &&
+        task.id !== activeTaskId &&
+        (children.get(task.id) ?? []).every(isHidden);
+      hidden.set(task.id, known);
+    }
+    return known;
+  };
 
   const groups = new Map<string, { root: Task; all: Task[]; recency: number }>();
   for (const task of open) {
+    if (isHidden(task)) continue;
     const root = rootOf(task);
     const group = groups.get(root.id) ?? { root, all: [], recency: recency(root) };
     group.all.push(task);
@@ -93,7 +114,7 @@ export function taskSections(
     const rows = section.rows;
     // A match shows everything below it too.
     const visit = (task: Task, depth: number, matchedAbove: boolean) => {
-      const below = children.get(task.id) ?? [];
+      const below = (children.get(task.id) ?? []).filter((next) => !isHidden(next));
       const matched = matchedAbove || !!matchedIds?.has(task.id);
       const expanded = !bucketFolded && !matchedIds && expandedTaskIds.has(task.id);
       const foldable = !matchedIds && !bucketFolded && below.length > 0;

@@ -33,6 +33,7 @@ export default function TaskSidebar() {
   const filterRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const filterShortcut = useKeymap().getDisplayString('nav.filterTasks');
+  const closedShortcut = useKeymap().getDisplayString('nav.toggleClosedTasks');
 
   useEffect(() => {
     let cancelled = false;
@@ -60,6 +61,7 @@ export default function TaskSidebar() {
 
   const config = state.config;
   const collapsed = config?.collapsedBuckets ?? DEFAULT_COLLAPSED;
+  const hideClosed = config?.hideClosedTasks ?? false;
   const width = config?.sidebarWidth ?? DEFAULT_WIDTH;
 
   const openTasks = state.tasks.filter((t) => t.status !== 'archived');
@@ -86,6 +88,7 @@ export default function TaskSidebar() {
     expandedTaskIds: state.expandedTaskIds,
     activeTaskId: state.activeTaskId,
     matchedIds,
+    hideClosed,
   });
   const visibleTaskIds = sections.flatMap(({ rows }) => rows.map(({ task }) => task.id));
   const epicIds = new Set(openTasks.filter((task) => task.epic).map((task) => task.id));
@@ -126,6 +129,14 @@ export default function TaskSidebar() {
     }
   };
 
+  const toggleClosed = () => {
+    if (config) {
+      const updated = { ...config, hideClosedTasks: !hideClosed };
+      dispatch({ type: 'SET_CONFIG', config: updated });
+      window.bifrost.saveConfig(updated);
+    }
+  };
+
   useEffect(() => {
     dispatch({ type: 'SET_VISIBLE_TASK_IDS', taskIds: visibleTaskIds });
   }, [visibleTaskIds.join(',')]);
@@ -159,8 +170,8 @@ export default function TaskSidebar() {
       className="relative flex flex-col shrink-0 bg-surface border-r border-border-default"
       style={{ width: dragWidth ?? width }}
     >
-      <div className="p-2 border-b border-border-default">
-        <div className="relative">
+      <div className="p-2 border-b border-border-default flex items-center gap-1">
+        <div className="relative flex-1 min-w-0">
           <FormInput
             ref={filterRef}
             value={filter}
@@ -209,10 +220,23 @@ export default function TaskSidebar() {
             </span>
           ) : null}
         </div>
+        <button
+          type="button"
+          title={`${hideClosed ? 'Show' : 'Hide'} closed tasks${closedShortcut ? ` (${closedShortcut})` : ''}`}
+          className={`shrink-0 p-1 rounded-sm transition-colors ${
+            hideClosed ? 'text-accent-hover hover:text-primary' : 'text-muted hover:text-primary'
+          }`}
+          onClick={toggleClosed}
+          tabIndex={-1}
+        >
+          <ClosedTasksIcon hidden={hideClosed} />
+        </button>
       </div>
       <div ref={listRef} className="flex-1 overflow-y-auto">
-        {filtering && sections.length === 0 ? (
-          <div className="text-sm text-muted text-center py-4">No matching tasks</div>
+        {sections.length === 0 ? (
+          <div className="text-sm text-muted text-center py-4">
+            {filtering ? 'No matching tasks' : 'Every task is closed'}
+          </div>
         ) : null}
         {sections.map(({ bucket, count, rows }) => {
           const isCollapsed = !filtering && collapsed.includes(bucket);
@@ -331,5 +355,26 @@ export default function TaskSidebar() {
         className="absolute top-0 right-0 bottom-0 w-1 cursor-col-resize hover:bg-accent/40 transition-colors"
       />
     </div>
+  );
+}
+
+/** An eye, struck through while closed tasks are hidden. */
+function ClosedTasksIcon({ hidden }: { hidden: boolean }) {
+  return (
+    <svg
+      width={14}
+      height={14}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z" />
+      <circle cx="8" cy="8" r="2" />
+      {hidden ? <path d="M2.5 13.5l11-11" /> : null}
+    </svg>
   );
 }

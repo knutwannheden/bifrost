@@ -40,6 +40,7 @@ export const ACTION_REGISTRY: Record<string, ActionDefinition> = {
   'nav.lastNotified': { id: 'nav.lastNotified', label: 'Last notified tab', category: 'navigation' },
   'nav.toggleSidebar': { id: 'nav.toggleSidebar', label: 'Toggle sidebar', category: 'navigation' },
   'nav.filterTasks': { id: 'nav.filterTasks', label: 'Filter tasks', category: 'navigation' },
+  'nav.toggleClosedTasks': { id: 'nav.toggleClosedTasks', label: 'Show or hide closed tasks', category: 'navigation' },
   'nav.toggleEpic': {
     id: 'nav.toggleEpic',
     label: 'Expand or collapse subtasks',
@@ -167,6 +168,7 @@ export const DEFAULT_KEYMAP: KeyBinding[] = [
   kb('nav.lastNotified', 'Cmd+='),
   kb('nav.toggleSidebar', 'Cmd+B'),
   kb('nav.filterTasks', 'Cmd+P'),
+  kb('nav.toggleClosedTasks', 'Cmd+Shift+H'),
   kb('nav.toggleEpic', 'Cmd+Shift+E'),
   kb('view.devTerminal', 'Cmd+/'),
   kb('view.diff', 'Cmd+D'),

@@ -216,6 +216,8 @@ export interface BifrostConfig {
   changeFeedIgnore?: string[];
   /** Names from TIME_BUCKETS whose groups are folded shut. */
   collapsedBuckets?: string[];
+  /** Leaves closed tasks out of the task list, unless something keeps one there. */
+  hideClosedTasks?: boolean;
   /** Tasks lifted out of their time group into the sidebar's Pinned group. */
   pinnedTaskIds?: string[];
   slack?: SlackConfig;

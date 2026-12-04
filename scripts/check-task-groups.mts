@@ -29,6 +29,7 @@ const sections = (tasks: Task[], overrides: Partial<Parameters<typeof taskSectio
     expandedTaskIds: new Set(),
     activeTaskId: null,
     matchedIds: null,
+    hideClosed: false,
     ...overrides,
   });
 const rows = (result: ReturnType<typeof sections>) => result.flatMap(({ rows }) => rows.map(({ task }) => task.id));
@@ -108,6 +109,35 @@ assert.deepEqual(
   rows(sections(chain, { matchedIds: new Set([deeper.id]) })),
   ['lead', 'step', 'deeper'],
   'a matching subtask shows with the tasks above it',
+);
+
+const closed = (id: string, fields: Partial<Task> = {}) =>
+  task(id, { status: 'stopped', createdAt: SUBTASKS_SINCE + 4, ...fields });
+const owner = task('owner', { createdAt: SUBTASKS_SINCE + 4 });
+const parent = closed('parent', { createdByTaskId: owner.id });
+const family = [
+  owner,
+  parent,
+  task('open-step', { createdAt: SUBTASKS_SINCE + 5, createdByTaskId: parent.id }),
+  closed('closed-step', { createdByTaskId: parent.id }),
+  closed('done'),
+  task('busy'),
+];
+const hiding = { hideClosed: true, expandedTaskIds: new Set([owner.id, parent.id]) };
+assert.deepEqual(
+  rows(sections(family, hiding)),
+  ['owner', 'parent', 'open-step', 'busy'],
+  'hiding closed tasks keeps a closed task whose subtask is still listed',
+);
+assert.deepEqual(
+  rows(sections(family, { ...hiding, activeTaskId: 'done' })),
+  ['owner', 'parent', 'open-step', 'done', 'busy'],
+  'the open task stays listed when it is closed',
+);
+assert.deepEqual(
+  rows(sections(family, { ...hiding, matchedIds: new Set(['done']) })),
+  ['done'],
+  'a filter finds closed tasks while they are hidden',
 );
 
 console.log('Epic task groups passed');
