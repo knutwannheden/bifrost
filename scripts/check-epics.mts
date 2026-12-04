@@ -20,9 +20,9 @@ const sourceImports = registerHooks({
 
 const { closeDatabase, getDb, openDatabase } = await import('../src/main/db.ts');
 const { getEpic, markEpicCheckedIn, reportEpicResult, updateEpic } = await import('../src/main/epic-service.ts');
-const { forgetTasks, getTasks, importTasks, prepareTaskHandover, recordedParent, updateTask } = await import(
-  '../src/main/task-service.ts'
-);
+const { archiveTaskCore, forgetTasks, getTasks, importTasks, prepareTaskHandover, recordedParent, updateTask } =
+  await import('../src/main/task-service.ts');
+const { SUBTASKS_SINCE } = await import('../src/shared/subtasks.ts');
 const { loadTasks } = await import('../src/main/task-store.ts');
 const { createEpicState } = await import('../src/shared/epic.ts');
 
@@ -77,6 +77,19 @@ try {
   );
   assert.deepEqual(parents, ['existing', 'epic', undefined, undefined, undefined, 'epic']);
   console.log('ok — a creator is recorded as parent when it says so, or as an epic whose plugin does not ask');
+
+  importTasks(
+    [
+      task('lead', { createdAt: SUBTASKS_SINCE + 1 }),
+      task('step', { createdAt: SUBTASKS_SINCE + 2, createdByTaskId: 'lead' }),
+    ],
+    [],
+  );
+  const whileOpen = (await archiveTaskCore('lead')).status;
+  await archiveTaskCore('step');
+  const afterwards = (await archiveTaskCore('lead')).status;
+  assert.deepEqual([whileOpen, afterwards], ['stopped', 'archived']);
+  console.log('ok — a task with an open subtask is closed rather than archived, and archives once none is open');
 
   const item = { kind: 'item', id: 'perf', title: 'Measure search', status: 'open' };
   const added = change({ ...item, taskId: 'measure' });

@@ -10,6 +10,7 @@ const execFile = promisify(execFileCb);
 import { createEpicState } from '../shared/epic.ts';
 import { IPC_STREAM } from '../shared/ipc-channels.ts';
 import { generateTaskName } from '../shared/name-generator.ts';
+import { taskParents } from '../shared/subtasks.ts';
 import type { AgentKind, CreateTaskParams, DiffResult, EpicState, Repo, Task } from '../shared/types.ts';
 import { startWatching, stopWatching } from './activity-watcher.ts';
 import { agentLaunch } from './agents.ts';
@@ -219,7 +220,6 @@ async function renameWorktreeBranch(task: Task, candidate: string): Promise<stri
 export async function archiveTaskCore(taskId: string, devSessions?: Map<string, string>): Promise<Task> {
   cancelTaskRequests(taskId);
   const task = getTask(taskId);
-  stopWatching(taskId);
   if (devSessions) {
     const devSessionId = devSessions.get(taskId);
     if (devSessionId) {
@@ -227,6 +227,12 @@ export async function archiveTaskCore(taskId: string, devSessions?: Map<string, 
       devSessions.delete(taskId);
     }
   }
+  // Archiving would take the task out of the list its open subtasks are shown under.
+  if (openSubtasks(taskId).length > 0) {
+    if (task.status === 'running') stopTaskSession(task);
+    return updateTask(taskId, { status: 'stopped' });
+  }
+  stopWatching(taskId);
   if (task.status === 'running') {
     killSession(taskId);
   }
@@ -423,6 +429,13 @@ export function recordedParent(creatorId: string | undefined, subtask: boolean |
   if (subtask !== undefined) return subtask ? creatorId : undefined;
   const creator = [...tasks, ...peerTasks()].find((task) => task.id === creatorId);
   return creator?.epic ? creatorId : undefined;
+}
+
+/** The tasks listed under this one that are not archived, here or on another machine's instance. */
+export function openSubtasks(taskId: string): Task[] {
+  const all = [...tasks, ...peerTasks()];
+  const parents = taskParents(all);
+  return all.filter((task) => parents.get(task.id)?.id === taskId);
 }
 
 /**

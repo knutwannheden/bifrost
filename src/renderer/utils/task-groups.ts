@@ -1,16 +1,10 @@
-import { projectEpic } from '../../shared/epic.ts';
+import { taskParents } from '../../shared/subtasks.ts';
 import type { Task } from '../../shared/types.ts';
 import { getTimeBucket, TIME_BUCKETS } from './time-buckets.ts';
 
 const PINNED = 'Pinned';
 const BUCKETS = [PINNED, ...TIME_BUCKETS] as const;
 type Bucket = (typeof BUCKETS)[number];
-
-/**
- * Tasks created from this date on nest under the task that started them. Before
- * it, every task a task created recorded its creator, so only an epic's nest.
- */
-export const SUBTASKS_SINCE = Date.UTC(2026, 11, 4);
 
 export interface TaskRow {
   task: Task;
@@ -40,28 +34,11 @@ export function taskSections(
 ) {
   const recency = (task: Task) => task.lastTurnBoundaryAt ?? task.createdAt;
   const open = tasks.filter((task) => task.status !== 'archived').sort((a, b) => recency(b) - recency(a));
-  const byId = new Map(open.map((task) => [task.id, task]));
-  const attached = new Map<string, string>();
-  for (const task of open) {
-    if (!task.epic) continue;
-    for (const id of projectEpic(task.epic).attachedTaskIds) {
-      if (!attached.has(id)) attached.set(id, task.id);
-    }
-  }
-  const parentOf = (task: Task): Task | undefined => {
-    if (task.epic) return undefined;
-    const creator = task.createdByTaskId ? byId.get(task.createdByTaskId) : undefined;
-    if (creator && (creator.epic || task.createdAt >= SUBTASKS_SINCE)) return creator;
-    return byId.get(attached.get(task.id) ?? '');
-  };
-
+  const parents = taskParents(open);
   const children = new Map<string, Task[]>();
-  const parents = new Map<string, Task>();
   for (const task of open) {
-    const parent = parentOf(task);
-    if (!parent) continue;
-    parents.set(task.id, parent);
-    children.set(parent.id, [...(children.get(parent.id) ?? []), task]);
+    const parent = parents.get(task.id);
+    if (parent) children.set(parent.id, [...(children.get(parent.id) ?? []), task]);
   }
   // A record naming its own descendant as creator would loop, so its chain stops where it repeats.
   const rootOf = (task: Task): Task => {

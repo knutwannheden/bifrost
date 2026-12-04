@@ -6,7 +6,7 @@ import { IPC_STREAM } from '../shared/ipc-channels';
 import type { CuratorRunResult, CuratorState, Repo, Task, TaskCuration, TaskOutcome } from '../shared/types';
 import { loadConfig } from './config';
 import { emit } from './event-sink';
-import { archiveTaskCore, getTasks, refreshTaskBranches, updateTask } from './task-service';
+import { archiveTaskCore, getTasks, openSubtasks, refreshTaskBranches, updateTask } from './task-service';
 import { isWorktreeDisposable } from './worktree-manager';
 
 const execFile = promisify(execFileCb);
@@ -78,6 +78,8 @@ async function curatorTick(): Promise<void> {
     if (task.status !== 'stopped') continue;
     if (task.isExternal || task.inPlace) continue;
     if (!fs.existsSync(task.worktreePath)) continue;
+    // Archiving only closes a task with open subtasks, and this one is closed already.
+    if (openSubtasks(task.id).length > 0) continue;
 
     try {
       if (await isWorktreeDisposable(task.worktreePath, task.baseBranch)) {

@@ -725,12 +725,12 @@ server.registerTool(
       archive: archive || false,
       force: force || false,
     });
-    const action = archive ? 'archived' : 'closed';
+    const action = result.status === 'archived' ? 'archived' : 'closed';
     return {
       content: [
         {
           type: 'text',
-          text: `Task "${result.name}" (${result.id}) ${action}.`,
+          text: `Task "${result.name}" (${result.id}) ${action}.${result.note ? ` ${result.note}.` : ''}`,
         },
       ],
     };

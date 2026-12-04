@@ -78,6 +78,7 @@ import {
   isPendingRestore,
   isRemoteWorktreeDirty,
   markTurnBoundary,
+  openSubtasks,
   recordedParent,
   reopenTaskCore,
   resolveTaskTarget,
@@ -854,10 +855,17 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
           );
           return;
         }
+        const subtasks = archive ? openSubtasks(task.id) : [];
+        const archiving = archive && subtasks.length === 0;
+        const kept = subtasks.length
+          ? {
+              note: `Closed rather than archived, since its subtasks are still open: ${subtasks.map((t) => t.name).join(', ')}`,
+            }
+          : {};
         // The caller may be the task's own session, which closing stops, so it hears first.
-        jsonResponse(res, { ...task, status: archive ? 'archived' : 'stopped' });
+        jsonResponse(res, { ...task, status: archiving ? 'archived' : 'stopped', ...kept });
         setTimeout(() => {
-          closeTask(task, archive).catch((err) => console.error(`[api] could not close ${task.id}:`, err));
+          closeTask(task, archiving).catch((err) => console.error(`[api] could not close ${task.id}:`, err));
         }, CLOSE_AFTER_ANSWER_MS);
       } catch (e) {
         errorResponse(res, (e as Error).message, 400);

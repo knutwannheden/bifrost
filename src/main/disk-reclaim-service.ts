@@ -71,7 +71,10 @@ export async function applyReclaim(worktreePaths: string[]): Promise<DiskReclaim
     const task: Task | undefined = owner ? tasksById.get(owner.id) : undefined;
     if (task && task.status !== 'archived') {
       try {
-        await archiveTaskCore(task.id);
+        if ((await archiveTaskCore(task.id)).status !== 'archived') {
+          result.skipped++;
+          continue;
+        }
         emit(IPC_STREAM.TASK_CLOSED, task.id, true);
         result.archivedTasks++;
       } catch {

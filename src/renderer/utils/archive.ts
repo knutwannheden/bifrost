@@ -17,6 +17,12 @@ export function performArchive(taskId: string, state: AppState, dispatch: React.
     .archiveTask(taskId)
     .then((updated) => {
       dispatch({ type: 'UPDATE_TASK', task: updated });
+      if (updated.status !== 'archived') {
+        dispatch({
+          type: 'SHOW_TOAST',
+          message: `Closed "${updated.name}" rather than archived, since its subtasks are still open`,
+        });
+      }
     })
     .catch(() => {
       if (previous) dispatch({ type: 'UPDATE_TASK', task: previous });

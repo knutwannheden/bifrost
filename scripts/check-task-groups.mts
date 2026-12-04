@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { SUBTASKS_SINCE, taskSections } from '../src/renderer/utils/task-groups.ts';
+import { taskSections } from '../src/renderer/utils/task-groups.ts';
+import { SUBTASKS_SINCE } from '../src/shared/subtasks.ts';
 import type { EpicState, Task } from '../src/shared/types.ts';
 
 const now = Date.now();
