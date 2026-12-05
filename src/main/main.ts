@@ -1,5 +1,15 @@
 import path from 'node:path';
-import { app, type BaseWindow, BrowserWindow, globalShortcut, Menu, nativeImage, screen, shell } from 'electron';
+import {
+  app,
+  type BaseWindow,
+  BrowserWindow,
+  globalShortcut,
+  Menu,
+  nativeImage,
+  protocol,
+  screen,
+  shell,
+} from 'electron';
 import started from 'electron-squirrel-startup';
 import { IPC_STREAM } from '../shared/ipc-channels';
 import { parseStroke, resolveKeymap, strokeAccelerator } from '../shared/keymap';
@@ -11,6 +21,7 @@ import { connectMachinesInUse, linkInstances } from './instance-link';
 import { ensureHooks } from './integration-installer';
 import { registerIpcHandlers } from './ipc-handlers';
 import { initNotificationService } from './notification-service';
+import { relayStation } from './radio-relay';
 import { startPolling } from './slack-service';
 
 if (started) {
@@ -18,6 +29,12 @@ if (started) {
 }
 
 app.name = 'Bifrost';
+
+// The radio's stream reaches the window under its own scheme, which a media element may stream and measure.
+const RADIO_SCHEME = 'bifrost-radio';
+protocol.registerSchemesAsPrivileged([
+  { scheme: RADIO_SCHEME, privileges: { standard: true, secure: true, stream: true, corsEnabled: true } },
+]);
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -87,6 +104,8 @@ const createWindow = () => {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      // The radio resumes on its own at start when it was playing.
+      autoplayPolicy: 'no-user-gesture-required',
     },
   });
 
@@ -286,6 +305,13 @@ app.on('ready', async () => {
   }
 
   buildMenu();
+  // bifrost-radio://station/<n> plays the nth station of the channels file.
+  protocol.handle(RADIO_SCHEME, (request) => {
+    const file = loadConfig().radio?.channelsFile;
+    const index = Number(new URL(request.url).pathname.slice(1));
+    if (!file || !Number.isInteger(index)) return new Response('No such station', { status: 404 });
+    return relayStation(file, index, (title) => mainWindow?.webContents.send(IPC_STREAM.RADIO_TITLE, title));
+  });
   createWindow();
   // Read at each send, so a window created again on activate gets the events.
   subscribe((channel, args) => {

@@ -117,6 +117,7 @@ export const IPC = {
   // Integration
   CHECK_INTEGRATION: 'integration:check',
   LIST_CLAUDE_ACCOUNTS: 'integration:claude-accounts',
+  RADIO_STATIONS: 'radio:stations',
   INSTALL_INTEGRATION: 'integration:install',
   CHECK_PREREQUISITES: 'integration:prerequisites',
 
@@ -184,6 +185,7 @@ export const IPC_STREAM = {
   WALKTHROUGH_PROGRESS: 'walkthrough:progress',
   TASK_SUMMARY: 'task:summary',
   MENU_ACTION: 'menu:action',
+  RADIO_TITLE: 'radio:title',
   HOOK_NOTIFICATION: 'hook:notification',
   CONSOLE_NOTIFICATION: 'console:notification',
   MACHINE_LOGIN_NEEDED: 'machine:login-needed',
@@ -325,6 +327,8 @@ export interface BifrostAPI {
   // Integration
   checkIntegration(): Promise<{ installed: boolean; updateAvailable: boolean }>;
   listClaudeAccounts(): Promise<ClaudeAccount[]>;
+  /** The station names of the channels file the settings name, or why there are none. */
+  radioStations(): Promise<{ names: string[] } | { error: string }>;
   installIntegration(): Promise<void>;
   checkPrerequisites(): Promise<import('../shared/types').PrerequisiteStatus>;
 
@@ -424,4 +428,5 @@ export interface BifrostAPI {
 
   // Menu actions
   onMenuAction(callback: (action: string) => void): () => void;
+  onRadioTitle(callback: (title: string) => void): () => void;
 }

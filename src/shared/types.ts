@@ -170,6 +170,15 @@ export interface Macro {
   text: string;
 }
 
+/** The radio player under the task list, which shows only once a channels file is set. */
+export interface RadioConfig {
+  /** A channels file in dhr's format, a JSON list of names and stream URLs. */
+  channelsFile?: string;
+  channel?: number;
+  volume?: number;
+  playing?: boolean;
+}
+
 export interface BifrostConfig {
   repos: Repo[];
   ide: 'code' | 'idea' | 'zed';
@@ -218,6 +227,7 @@ export interface BifrostConfig {
   collapsedBuckets?: string[];
   /** Leaves closed tasks out of the task list, unless something keeps one there. */
   hideClosedTasks?: boolean;
+  radio?: RadioConfig;
   /** Tasks lifted out of their time group into the sidebar's Pinned group. */
   pinnedTaskIds?: string[];
   slack?: SlackConfig;

@@ -384,6 +384,22 @@ function buildSettings(): SettingDef[] {
       ),
     },
     {
+      key: 'radio-channels',
+      category: 'General',
+      label: 'Radio channels file',
+      description: 'A JSON list of stations, each with a name and a stream url, such as dhr’s channels.json',
+      tooltip: 'Set, it puts a radio player under the task list. The file is read again on every switch of station.',
+      render: (config, update) => (
+        <FormInput
+          type="text"
+          value={config.radio?.channelsFile ?? ''}
+          onChange={(e) => update({ radio: { ...config.radio, channelsFile: e.target.value.trim() || undefined } })}
+          placeholder="~/git/dhr/channels.json"
+          className="px-2 py-1 w-64 font-mono"
+        />
+      ),
+    },
+    {
       key: 'slack-enabled',
       category: 'Slack',
       label: 'Enabled',

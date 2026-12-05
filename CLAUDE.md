@@ -51,6 +51,8 @@ A task's session passes `create_task` a required `subtask`: whether the new task
 
 The eye beside the task filter, or Cmd+Shift+H, hides closed tasks from the list. A closed task stays while a subtask below it is listed, and while it is the task the window shows. Text in the filter searches closed tasks too.
 
+Settings → General → Radio channels file puts a radio player under the task list (`radio.ts`, `RadioPlayer.tsx`). The file is in dhr's format, a JSON list of names and stream URLs, and is read again on every switch of station. The main process fetches the station, takes the ICY title blocks out of the audio and reports the titles (`radio-relay.ts`). The window plays the rest from `bifrost-radio://station/<n>`, a scheme whose responses a media element may feed to the meter. The player runs at the app's root, so hiding the sidebar leaves it playing. A restart of Bifrost stops it, and it resumes at start when it was playing.
+
 ### Key Services (Main Process)
 
 | Module | Purpose |

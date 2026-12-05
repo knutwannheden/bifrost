@@ -11,6 +11,7 @@ import { taskSections } from '../utils/task-groups';
 import CloseButton from './CloseButton';
 import FormInput from './FormInput';
 import Kbd from './Kbd';
+import RadioPlayer from './RadioPlayer';
 import TaskTab from './TaskTab';
 
 const DEFAULT_WIDTH = 240;
@@ -329,6 +330,7 @@ export default function TaskSidebar() {
           );
         })}
       </div>
+      {config?.radio?.channelsFile ? <RadioPlayer /> : null}
       <div
         onMouseDown={(e) => {
           e.preventDefault();

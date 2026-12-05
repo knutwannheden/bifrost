@@ -40,6 +40,7 @@ import { cancelTaskRequests, resolveRequest } from './permission-manager';
 import { getTaskPrs } from './pr-index';
 import { checkPrograms } from './prerequisites';
 import { captureTaskScreen, getLastAssistantMessage, isIdle, sendPrompt } from './prompt-sender';
+import { loadStations } from './radio-relay';
 import { getRemoteHost, LOGIN_SESSION } from './remote-host';
 import { addRepo, getRemotes, getRepoBranches, removeRepo } from './repo-manager';
 import {
@@ -465,6 +466,12 @@ export const calls: Partial<Record<IpcChannel, (...args: any[]) => unknown>> = {
   // Integration
   [IPC.CHECK_INTEGRATION]: () => checkIntegration(),
   [IPC.LIST_CLAUDE_ACCOUNTS]: () => listClaudeAccounts(),
+  [IPC.RADIO_STATIONS]: () => {
+    const file = loadConfig().radio?.channelsFile;
+    if (!file) return { error: 'No channels file is set' };
+    const loaded = loadStations(file);
+    return 'error' in loaded ? loaded : { names: loaded.stations.map((s) => s.name) };
+  },
 
   [IPC.INSTALL_INTEGRATION]: () => installIntegration(),
 

@@ -27,6 +27,7 @@ import { KeymapProvider } from './context/KeymapContext';
 import { useKeymapEngine } from './hooks/useKeymapEngine';
 import { lockTerminalInput, unlockTerminalInput } from './hooks/useTerminal';
 import { useTheme } from './hooks/useTheme';
+import { useRadioSetup } from './radio';
 import { performArchive, requestArchive } from './utils/archive';
 import { parseIssueUrl, parsePrUrl, parseSlackUrl } from './utils/clipboard-links';
 import { formatBytes } from './utils/format-bytes';
@@ -50,6 +51,7 @@ export default function App() {
   const { state, dispatch } = useApp();
 
   useTheme();
+  useRadioSetup();
 
   const activeTask = state.tasks.find((t) => t.id === state.activeTaskId) ?? null;
 

@@ -132,6 +132,7 @@ const api: BifrostAPI = {
   // Integration
   checkIntegration: () => ipcRenderer.invoke(IPC.CHECK_INTEGRATION),
   listClaudeAccounts: () => ipcRenderer.invoke(IPC.LIST_CLAUDE_ACCOUNTS),
+  radioStations: () => ipcRenderer.invoke(IPC.RADIO_STATIONS),
   installIntegration: () => ipcRenderer.invoke(IPC.INSTALL_INTEGRATION),
   checkPrerequisites: () => ipcRenderer.invoke(IPC.CHECK_PREREQUISITES),
 
@@ -322,6 +323,11 @@ const api: BifrostAPI = {
     const handler = (_event: Electron.IpcRendererEvent, action: string) => callback(action);
     ipcRenderer.on(IPC_STREAM.MENU_ACTION, handler);
     return () => ipcRenderer.removeListener(IPC_STREAM.MENU_ACTION, handler);
+  },
+  onRadioTitle: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, title: string) => callback(title);
+    ipcRenderer.on(IPC_STREAM.RADIO_TITLE, handler);
+    return () => ipcRenderer.removeListener(IPC_STREAM.RADIO_TITLE, handler);
   },
 };
 
